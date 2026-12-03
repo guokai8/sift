@@ -1,0 +1,37 @@
+[package]
+name = "sift-core"
+version = "0.3.0"
+edition = "2021"
+description = "Sift core: precise duplicate file detection engine for macOS"
+license = "MIT"
+
+[lib]
+name = "sift_core"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# fd-style parallel traversal, reused from seek (MIT).
+ignore = "0.4"
+# Parallel hashing and comparison.
+rayon = "1.10"
+# Content hashing.
+blake3 = "1.5"
+# FFI payloads and the operation log / result store.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+# Metadata, xattrs, protected paths.
+libc = "0.2"
+core-foundation = "0.10.1"
+
+[dev-dependencies]
+# A picture encoder for the tests only. The app itself decodes pictures
+# with the system's own ImageIO, so that every format macOS can show is
+# readable and no decoder is carried along.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,15 @@
+# The build of the app.
+app/.build/
+app/build/
+dist/
+
+# The build of the core.
+core/target/
+
+# The things macOS leaves behind.
+.DS_Store
+*.xcuserstate
+xcuserdata/
+
+# The notes of the agent.
+.projectmem/

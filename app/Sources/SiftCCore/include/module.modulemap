@@ -1,0 +1,5 @@
+module SiftCCore {
+    umbrella header "SiftCore.h"
+    link "sift_core"
+    export *
+}
