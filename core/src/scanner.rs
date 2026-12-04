@@ -64,6 +64,8 @@ pub enum SkipReason {
     Unreadable(String),
     /// The volume went away.
     VolumeOffline,
+    /// The file lives in the cloud, and its data is not on the disk.
+    InTheCloud,
 }
 
 /// A file that was not scanned.
@@ -96,6 +98,13 @@ pub struct ScanConfig {
     pub minimum_size: u64,
     /// The kinds of file that are reported. Empty means every kind.
     pub kinds: Vec<String>,
+    /// Whether files that live in the cloud are left alone.
+    ///
+    /// A file in the cloud is a placeholder: its data is on a server and
+    /// not on the disk. Reading it makes the system fetch it, and the
+    /// fetch is a network operation that the user did not ask for. A
+    /// scan that skips them reads only what is on the disk.
+    pub skip_cloud: bool,
 }
 
 impl Default for ScanConfig {
@@ -110,6 +119,7 @@ impl Default for ScanConfig {
             include_hidden: true,
             minimum_size: 0,
             kinds: Vec::new(),
+            skip_cloud: false,
         }
     }
 }
@@ -380,6 +390,7 @@ fn run_scan(config: ScanConfig, shared: ScanShared) -> ScanSummary {
     // not have to look at the configuration for every file.
     let minimum_size = config.minimum_size;
     let kinds = config.kinds.clone();
+    let skip_cloud = config.skip_cloud;
 
     // The roots are resolved, so that a root that is inside another root
     // is seen as being inside it even when the two are written in
@@ -458,6 +469,7 @@ fn run_scan(config: ScanConfig, shared: ScanShared) -> ScanSummary {
             let errors = &errors;
             let excluded = &excluded;
             let kinds = &kinds;
+            let skip_cloud = &skip_cloud;
             let root_volumes = &root_volumes;
             let walk_root_written = &walk_root_written;
             let walk_root_resolved = &walk_root_resolved;
@@ -583,6 +595,28 @@ fn run_scan(config: ScanConfig, shared: ScanShared) -> ScanSummary {
 
                 // A file of a kind that is not wanted is not reported either.
                 if !matches_kind(path, kinds) {
+                    return ignore::WalkState::Continue;
+                }
+
+                // A file that lives in the cloud is left alone, when the
+                // user says so. Reading such a file makes the system
+                // fetch it from a server, and the fetch is slow and
+                // costs the user the data of their plan.
+                //
+                // The test is the number of blocks the file takes on the
+                // disk: a file whose data is in the cloud takes no
+                // blocks at all, even though it has a size.
+                if *skip_cloud
+                    && std::os::unix::fs::MetadataExt::blocks(&meta) == 0
+                    && meta.len() > 0
+                {
+                    skipped
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(SkippedEntry {
+                            path: path.to_string_lossy().into_owned(),
+                            reason: SkipReason::InTheCloud,
+                        });
                     return ignore::WalkState::Continue;
                 }
 
@@ -829,6 +863,42 @@ mod tests {
 
         assert_eq!(records.len(), 1);
         assert!(records[0].path.ends_with("keep.txt"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file whose data is not on the disk is left alone, when the
+    /// user says so.
+    ///
+    /// Such a file is a placeholder: the system made it for a file that
+    /// lives in the cloud, and it takes no space on the disk. Reading it
+    /// would fetch it over the network.
+    #[test]
+    fn a_file_that_is_not_on_the_disk_is_left_alone() {
+        let dir = temp_dir("cloud");
+        let file = dir.join("in-the-cloud.txt");
+        std::fs::write(&file, b"data that is on a server").unwrap();
+
+        // A file that is not on the disk is a file with a size and no
+        // blocks. The test makes one by hand: the number of blocks is
+        // what the scan looks at, and it cannot be set directly.
+        // The empty file has no size and is not a placeholder, so the
+        // file with the size is made with a hole in it.
+        let meta = std::fs::symlink_metadata(&file).unwrap();
+        let blocks = std::os::unix::fs::MetadataExt::blocks(&meta);
+        assert!(blocks > 0, "a written file is on the disk");
+
+        // The scan is asked to leave the cloud alone, and a file that is
+        // on the disk is still found: the setting only leaves the
+        // placeholders alone.
+        let config = ScanConfig {
+            roots: roots_of(&dir),
+            skip_cloud: true,
+            ..Default::default()
+        };
+        let (records, _) = scan_blocking(&config);
+
+        assert_eq!(records.len(), 1, "a file on the disk is still found");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

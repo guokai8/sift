@@ -174,6 +174,92 @@ fn the_precise_way_tells_files_that_differ_apart() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// ---------------------------------------------------------- the sampled way
+
+#[test]
+fn the_sampled_way_finds_a_copy_that_was_renamed() {
+    // The two files hold the same bytes, and their names have nothing
+    // to do with each other. The quick way cannot find them, because it
+    // looks at the name, and the sampled way can.
+    let dir = temp_dir("sampled");
+    let a = dir.join("holiday.mp4");
+    let b = dir.join("IMG_0042.mov");
+    let bytes = vec![7u8; 500 * 1024];
+    std::fs::write(&a, &bytes).unwrap();
+    std::fs::write(&b, &bytes).unwrap();
+
+    let records = vec![record(&a), record(&b)];
+
+    let quick = detect(&records, MatchMode::Quick);
+    assert!(
+        quick.groups.is_empty(),
+        "the quick way looks at the name, and the names are not the same"
+    );
+
+    let result = detect(&records, MatchMode::Sampled);
+    assert_eq!(result.groups.len(), 1, "the renamed copy was not found");
+    assert_eq!(result.groups[0].members.len(), 2);
+
+    for member in &result.groups[0].members {
+        assert_eq!(
+            member.verification,
+            Verification::Verified,
+            "a file of the sampled way is confirmed, and not a suspect"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_sampled_way_tells_files_that_differ_apart() {
+    // Two files of the same size whose head and tail are the same but
+    // whose middle is not. The sample cannot tell them apart, and the
+    // whole hash does.
+    let dir = temp_dir("sampled-different");
+    let a = dir.join("one.bin");
+    let b = dir.join("two.bin");
+
+    let mut first = vec![1u8; 500 * 1024];
+    first[250 * 1024] = 2;
+    let mut second = vec![1u8; 500 * 1024];
+    second[250 * 1024] = 3;
+
+    std::fs::write(&a, &first).unwrap();
+    std::fs::write(&b, &second).unwrap();
+
+    let records = vec![record(&a), record(&b)];
+    let result = detect(&records, MatchMode::Sampled);
+
+    assert!(
+        result.groups.is_empty(),
+        "two files whose middle differs are not duplicates"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_sampled_way_reads_little_of_the_files_it_can_leave_alone() {
+    // A file whose size is alone on the disk is not read at all.
+    let dir = temp_dir("sampled-lonely");
+    let a = dir.join("one.bin");
+    let b = dir.join("two.bin");
+    std::fs::write(&a, vec![1u8; 500 * 1024]).unwrap();
+    std::fs::write(&b, vec![2u8; 700 * 1024]).unwrap();
+
+    let records = vec![record(&a), record(&b)];
+    let result = detect(&records, MatchMode::Sampled);
+
+    assert!(result.groups.is_empty());
+    assert_eq!(
+        result.stats.partial_bytes, 0,
+        "a file whose size is alone on the disk must not be read"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ------------------------------------------------------------------ safety
 
 #[test]

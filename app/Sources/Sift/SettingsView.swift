@@ -60,18 +60,29 @@ struct GeneralSettings: View {
                 }
 
                 Toggle("Include hidden files", isOn: hiddenBinding)
+
+                Toggle("Skip files in the cloud", isOn: cloudBinding)
             } header: {
                 Text("Scan scope")
             } footer: {
-                Text("The files that are too small or hidden are never read at all: the core leaves them out while it walks.")
+                Text("The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network.")
             }
 
             Section {
-                Toggle("Compare file content", isOn: preciseBinding)
+                Picker("Matching", selection: matchModeBinding) {
+                    ForEach(MatchMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Text(model.preferences.matchMode.explanation)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             } header: {
                 Text("Matching")
             } footer: {
-                Text("Off: files are grouped when they have the same name and the same size, and you decide which copy to keep. Nothing is read, so the scan is fast. On: the content of every candidate is compared, which is certain but slow on a big disk.")
+                Text("The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain.")
             }
 
             Section {
@@ -167,11 +178,19 @@ struct GeneralSettings: View {
         )
     }
 
-    /// The precise matching, bound to the preferences.
-    private var preciseBinding: Binding<Bool> {
+    /// The way the files are matched, bound to the preferences.
+    private var matchModeBinding: Binding<MatchMode> {
         Binding(
-            get: { model.preferences.preciseMatching },
-            set: { model.preferences.preciseMatching = $0 }
+            get: { model.preferences.matchMode },
+            set: { model.preferences.matchMode = $0 }
+        )
+    }
+
+    /// The files in the cloud, bound to the preferences.
+    private var cloudBinding: Binding<Bool> {
+        Binding(
+            get: { model.preferences.skipsCloudFiles },
+            set: { model.preferences.skipsCloudFiles = $0 }
         )
     }
 

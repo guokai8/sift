@@ -130,6 +130,21 @@ struct SiftApp: App {
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             }
 
+            // The move to the Trash can be undone. The undo is the
+            // system's own, so that the user expects the same thing
+            // from it as from the undo of a text field.
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo Move to Trash") {
+                    Task { await model.undoTheLastMove() }
+                }
+                .keyboardShortcut("z", modifiers: [.command])
+                .disabled(model.lastMovedOperation == nil)
+
+                Button("Redo Move to Trash") {}
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(true)
+            }
+
             // The space bar opens the Quick Look panel, and closes it
             // again. The panel itself takes the escape key.
             //

@@ -258,6 +258,15 @@ final class AppModel: ObservableObject {
     /// The history of what was done.
     @Published var history: [CleanupOperation] = []
 
+    /// The operations that a crash left behind.
+    ///
+    /// A file that was about to be moved to the Trash, but whose move
+    /// never finished. The file itself was not moved, so nothing was
+    /// lost, but the record of the intention is still there. The user
+    /// is told about it, so that a stale row does not look like a file
+    /// that is still waiting to be cleaned up.
+    @Published var unfinishedOperations: [CleanupOperation] = []
+
     /// Whether the preview panel is showing.
     ///
     /// The panel is remembered: a window that the user has closed the
@@ -514,6 +523,7 @@ final class AppModel: ObservableObject {
         await reloadVolumes()
         await restoreRememberedPermissions()
         await reloadResults()
+        await reloadUnfinished()
     }
 
     // MARK: - The keys
@@ -654,6 +664,7 @@ final class AppModel: ObservableObject {
                 "mount": volume.mount,
                 "uuid": volume.uuid as Any,
                 "fs_type": volume.fileSystem,
+                "device": volume.deviceClass,
                 "read_only": volume.isReadOnly,
                 "capacity": volume.capacity as Any,
                 "free_space": volume.freeSpace as Any,
@@ -878,6 +889,7 @@ final class AppModel: ObservableObject {
                 "mount": volume.mount,
                 "uuid": volume.uuid as Any,
                 "fs_type": volume.fileSystem,
+                "device": volume.deviceClass,
                 "read_only": volume.isReadOnly,
                 "capacity": volume.capacity as Any,
                 "free_space": volume.freeSpace as Any,
@@ -893,7 +905,8 @@ final class AppModel: ObservableObject {
                 "include_hidden": preferences.includeHiddenFiles,
                 "minimum_size": preferences.minimumFileSize,
                 "kinds": kindPayload,
-                "verification": preferences.preciseMatching ? "precise" : "quick",
+                "verification": preferences.matchMode.coreName,
+                "skip_cloud": preferences.skipsCloudFiles,
             ])
             isScanning = true
             scanProgress = ScanProgress()
@@ -2196,27 +2209,6 @@ final class AppModel: ObservableObject {
         isTrashConfirmationPending = false
     }
 
-    /// The plan the core produced for the current selection.
-    ///
-    /// The plan is only asked for; nothing is recorded. The recording
-    /// happens in `prepareCleanup`, right before the move.
-    func cleanupPlan() async -> CleanupPlan? {
-        let selected = selectionPayload()
-
-        guard !selected.isEmpty else { return nil }
-
-        guard let data = try? await core.call([
-            "command": "plan_cleanup",
-            "selected": selected,
-            "authorised": Array(cleanupAllowedVolumes).map { Int($0) },
-            "online": onlineVolumeIndices(),
-        ]) else {
-            return nil
-        }
-
-        return CleanupPlan.read(data)
-    }
-
     /// The volumes that are reachable right now.
     private func onlineVolumeIndices() -> [Int] {
         volumes
@@ -2375,18 +2367,96 @@ final class AppModel: ObservableObject {
             return
         }
 
-        history = array.compactMap { entry in
-            guard let original = entry["original_path"] as? String else { return nil }
-            return CleanupOperation(
-                id: (entry["id"] as? NSNumber)?.int64Value ?? 0,
-                batch: entry["batch_id"] as? String ?? "",
-                originalPath: original,
-                trashPath: entry["trash_path"] as? String,
-                state: entry["state"] as? String ?? "unknown",
-                failure: entry["failure"] as? String,
-                createdAt: (entry["created_at"] as? NSNumber)?.int64Value ?? 0
-            )
+        history = array.compactMap(Self.operation(from:))
+    }
+
+    /// Reads the operations that a crash left behind.
+    ///
+    /// These are the rows that say a file was going to be moved to the
+    /// Trash, but whose move never finished. The file was not moved,
+    /// so nothing was lost. The row is closed, so that the history does
+    /// not keep showing a cleanup that is never going to happen.
+    func reloadUnfinished() async {
+        guard let data = try? await core.call([
+            "command": "unfinished",
+        ]), let array = try? coreObjects(data)
+        else {
+            unfinishedOperations = []
+            return
         }
+
+        unfinishedOperations = array.compactMap(Self.operation(from:))
+
+        // The rows are closed, so that they do not come back on the
+        // next start. The file was not moved, and the record says so.
+        for operation in unfinishedOperations {
+            _ = try? await core.call([
+                "command": "record_failed",
+                "id": Int(operation.id),
+                "failure": "the app stopped before the file was moved",
+            ])
+        }
+
+        if !unfinishedOperations.isEmpty {
+            unfinishedOperations.removeAll()
+        }
+    }
+
+    /// Reads one row of the operation log.
+    private static func operation(from entry: [String: Any]) -> CleanupOperation? {
+        guard let original = entry["original_path"] as? String else { return nil }
+        return CleanupOperation(
+            id: (entry["id"] as? NSNumber)?.int64Value ?? 0,
+            batch: entry["batch_id"] as? String ?? "",
+            originalPath: original,
+            trashPath: entry["trash_path"] as? String,
+            state: entry["state"] as? String ?? "unknown",
+            failure: entry["failure"] as? String,
+            createdAt: (entry["created_at"] as? NSNumber)?.int64Value ?? 0
+        )
+    }
+
+    /// Puts a file that was moved to the Trash back where it was.
+    ///
+    /// The core does the move, because the core knows where the file
+    /// went and where it came from. The file goes back only when the
+    /// place it came from is free: a file is never put over another one.
+    func restoreFromTrash(_ operation: CleanupOperation) async {
+        guard operation.trashPath != nil else {
+            lastError = "That file was not moved to the Trash."
+            return
+        }
+
+        do {
+            _ = try await core.call([
+                "command": "undo_cleanup",
+                "id": Int(operation.id),
+            ])
+
+            await reloadHistory()
+            await reloadResults()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// The last move that can be undone.
+    ///
+    /// It is the newest move of the log that is still in the Trash.
+    /// A move that was put back already is not a move that can be put
+    /// back again.
+    var lastMovedOperation: CleanupOperation? {
+        history.first { $0.state == "done" && $0.trashPath != nil }
+    }
+
+    /// Puts the last move back.
+    func undoTheLastMove() async {
+        guard let operation = lastMovedOperation else {
+            lastError = "There is nothing to undo."
+            return
+        }
+
+        await restoreFromTrash(operation)
     }
 
     // MARK: - Similar pictures

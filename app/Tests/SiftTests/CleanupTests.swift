@@ -142,14 +142,6 @@ final class CleanupTests: XCTestCase {
         let copies = model.selectedPaths
         XCTAssertFalse(copies.contains(keeper ?? ""), "the keeper was picked")
 
-        print("DIAG payload: \(model.selectionPayload())")
-        print("DIAG allowed volumes: \(model.cleanupAllowedVolumes)")
-        print("DIAG volumes: \(model.volumes.map { "\($0.index) \($0.name) \($0.mount)" })")
-        if let plan = await model.cleanupPlan() {
-            print("DIAG targets: \(plan.targets.map(\.path))")
-            print("DIAG keepers: \(plan.keepers)")
-            print("DIAG refusals: \(plan.refusals.map { "\($0.target.path) -> \($0.reason)" })")
-        }
         await model.moveSelectionToTrash()
 
         // The keeper is still there.
@@ -185,6 +177,89 @@ final class CleanupTests: XCTestCase {
 
         // The log holds what was done.
         XCTAssertFalse(model.history.isEmpty, "the log holds nothing")
+    }
+
+    /// A file that was moved to the Trash can be put back.
+    func testAMovedFileIsPutBack() async throws {
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        let copies = model.selectedPaths
+
+        await model.moveSelectionToTrash()
+
+        // The copy that was moved is gone from the folder.
+        let moved = copies.first ?? ""
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: moved),
+            "the copy was not moved"
+        )
+
+        // The log holds the move, and the move can be put back.
+        guard let operation = model.history.first(where: { $0.originalPath == moved }) else {
+            XCTFail("the move is not in the log")
+            return
+        }
+
+        await model.restoreFromTrash(operation)
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: moved),
+            "the file was not put back"
+        )
+
+        // The file is back where it was, so the trash is as it was found.
+        if let trashPath = operation.trashPath {
+            trashed.append((URL(fileURLWithPath: moved), URL(fileURLWithPath: trashPath)))
+        }
+    }
+
+    /// A file is not put back over another file that took its place.
+    func testAMovedFileIsNotPutOverAnotherOne() async throws {
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        let copies = model.selectedPaths
+
+        await model.moveSelectionToTrash()
+
+        let moved = copies.first ?? ""
+
+        guard let operation = model.history.first(where: { $0.originalPath == moved }) else {
+            XCTFail("the move is not in the log")
+            return
+        }
+
+        // Something else took the place in the meantime.
+        try "something else".write(
+            to: URL(fileURLWithPath: moved),
+            atomically: true, encoding: .utf8
+        )
+
+        await model.restoreFromTrash(operation)
+
+        XCTAssertEqual(
+            try String(contentsOf: URL(fileURLWithPath: moved), encoding: .utf8),
+            "something else",
+            "the file was put over another one"
+        )
+        XCTAssertNotNil(model.lastError, "the user was not told")
+
+        if let trashPath = operation.trashPath {
+            trashed.append((URL(fileURLWithPath: moved), URL(fileURLWithPath: trashPath)))
+        }
     }
 
     /// A cleanup from the organize mode moves the copies and keeps the

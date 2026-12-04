@@ -95,6 +95,8 @@ struct Options {
     distance: u32,
     /// Whether the files are compared by their content.
     precise: bool,
+    /// Whether the files are compared by the sample of their content.
+    sampled: bool,
     /// The most lines that are printed.
     limit: usize,
 }
@@ -110,6 +112,7 @@ impl Default for Options {
             kinds: Vec::new(),
             distance: 0,
             precise: false,
+            sampled: false,
             limit: 20,
         }
     }
@@ -136,6 +139,8 @@ options:
   --distance <n>     how many bits may differ between similar pictures
   --precise          compare the content of the files, and not only their
                      name and their size (slow on big disks)
+  --sampled          compare the head and the tail of the files, which finds
+                     copies that were renamed and reads little of each file
   --limit <n>        how many lines to print (default 20)
   -h, --help         print this text
 ";
@@ -214,6 +219,9 @@ fn parse(arguments: &[String]) -> Result<Option<Command>, String> {
             "--precise" => {
                 options.precise = true;
             }
+            "--sampled" => {
+                options.sampled = true;
+            }
             "--distance" => {
                 index += 1;
                 let value = arguments
@@ -290,6 +298,8 @@ fn home() -> Option<PathBuf> {
 fn mode_of(options: &Options) -> duplicate::MatchMode {
     if options.precise {
         duplicate::MatchMode::Precise
+    } else if options.sampled {
+        duplicate::MatchMode::Sampled
     } else {
         duplicate::MatchMode::Quick
     }

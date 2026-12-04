@@ -126,6 +126,40 @@ fn unique_name(directory: &Path, name: &std::ffi::OsStr) -> PathBuf {
     candidate
 }
 
+/// Puts a file that was moved to the Trash back where it was.
+///
+/// The file goes back to the path it was moved from, and not to a
+/// folder of its own. The path has to be free: a file that is put back
+/// over a file that is there would lose that file, and nothing is
+/// worth that.
+///
+/// The folder the file was in is made again when it is not there, so
+/// that a file that was in a folder that has since been removed is not
+/// lost with it.
+pub fn restore_from_trash(trash_path: &Path, original_path: &Path) -> std::io::Result<()> {
+    if !trash_path.exists() {
+        return Err(std::io::Error::other(
+            "the file is no longer in the Trash",
+        ));
+    }
+
+    if original_path.exists() {
+        return Err(std::io::Error::other(
+            "there is already a file at that place",
+        ));
+    }
+
+    if let Some(parent) = original_path.parent() {
+        if !parent.exists() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+
+    std::fs::rename(trash_path, original_path)?;
+
+    Ok(())
+}
+
 /// The id of the user, which names the Trash of a volume.
 fn user_id() -> u32 {
     unsafe { libc::getuid() }
@@ -199,5 +233,59 @@ mod tests {
     fn the_mount_point_of_a_path_is_found() {
         let mount = mount_point_for(Path::new("/")).unwrap();
         assert_eq!(mount, Path::new("/"));
+    }
+
+    #[test]
+    fn a_file_is_put_back_where_it_was() {
+        let home = temp_dir("restore");
+        let file = home.join("a.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let moved = move_to_trash(&file, Some(&home)).unwrap();
+
+        restore_from_trash(&moved, &file).unwrap();
+
+        assert!(file.exists(), "the file did not go back");
+        assert!(!moved.exists(), "the file is still in the Trash");
+        assert_eq!(std::fs::read(&file).unwrap(), b"hello");
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_file_is_not_put_over_a_file_that_is_there() {
+        let home = temp_dir("restore-busy");
+        let file = home.join("a.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let moved = move_to_trash(&file, Some(&home)).unwrap();
+
+        // Something else took the place in the meantime.
+        std::fs::write(&file, b"new").unwrap();
+
+        let result = restore_from_trash(&moved, &file);
+
+        assert!(result.is_err(), "the file was put over another one");
+        assert!(moved.exists(), "the file was taken out of the Trash");
+        assert_eq!(std::fs::read(&file).unwrap(), b"new");
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_file_is_not_put_back_when_it_is_no_longer_in_the_trash() {
+        let home = temp_dir("restore-gone");
+        let file = home.join("a.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let moved = move_to_trash(&file, Some(&home)).unwrap();
+        std::fs::remove_file(&moved).unwrap();
+
+        let result = restore_from_trash(&moved, &file);
+
+        assert!(result.is_err(), "a file that is gone was put back");
+        assert!(!file.exists());
+
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

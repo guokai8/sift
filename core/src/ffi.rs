@@ -256,6 +256,8 @@ enum Command {
         /// How thoroughly the files are checked. "Full" reads every
         /// candidate whole, "Fast" reads a sample of it.
         verification: Option<String>,
+        /// Whether the files that live in the cloud are left alone.
+        skip_cloud: Option<bool>,
     },
     /// The progress of the running scan.
     ScanProgress,
@@ -452,6 +454,11 @@ enum Command {
     },
     /// The unfinished operations, from a crash.
     Unfinished,
+    /// Puts a file that was moved to the Trash back where it was.
+    UndoCleanup {
+        /// The id of the operation.
+        id: i64,
+    },
     /// Starts a search for the pictures that look the same.
     SimilarImages {
         /// The folders to look in.
@@ -809,6 +816,7 @@ fn dispatch(engine: &Engine, text: &str) -> Result<serde_json::Value, String> {
             minimum_size,
             kinds,
             verification,
+            skip_cloud,
         } => start_scan(
             engine,
             roots,
@@ -818,6 +826,7 @@ fn dispatch(engine: &Engine, text: &str) -> Result<serde_json::Value, String> {
             minimum_size,
             kinds,
             verification,
+            skip_cloud,
         )?,
         Command::ScanProgress => scan_progress(engine),
         Command::CancelScan => cancel_scan(engine),
@@ -1053,6 +1062,10 @@ fn dispatch(engine: &Engine, text: &str) -> Result<serde_json::Value, String> {
             let unfinished = store.unfinished().map_err(|e| e.to_string())?;
             serde_json::to_value(unfinished).map_err(|e| e.to_string())?
         }
+        Command::UndoCleanup { id } => {
+            let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
+            undo_cleanup(&store, id)?
+        }
         Command::SimilarImages { roots, distance } => {
             let scan_roots: Vec<ScanRoot> = roots
                 .iter()
@@ -1236,6 +1249,7 @@ fn start_scan(
     minimum_size: Option<u64>,
     kinds: Option<Vec<String>>,
     verification: Option<String>,
+    skip_cloud: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     // Only one scan runs at a time. A second one would double the reads
     // and confuse the progress.
@@ -1281,6 +1295,7 @@ fn start_scan(
 
     let mode = match verification.as_deref() {
         Some("precise") | Some("Precise") => crate::duplicate::MatchMode::Precise,
+        Some("sampled") | Some("Sampled") => crate::duplicate::MatchMode::Sampled,
         _ => crate::duplicate::MatchMode::Quick,
     };
 
@@ -1290,6 +1305,7 @@ fn start_scan(
         include_hidden: include_hidden.unwrap_or(true),
         minimum_size: minimum_size.unwrap_or(0),
         kinds: kinds.unwrap_or_default(),
+        skip_cloud: skip_cloud.unwrap_or(false),
         ..Default::default()
     };
 
@@ -1755,6 +1771,36 @@ fn plan(
 /// JSON array, and an enum as a JSON object with a tag; neither is
 /// something a user interface can show. The plan is therefore written
 /// out by hand, so that every consumer sees the same named fields.
+/// Puts a file that was moved to the Trash back where it was.
+///
+/// The record of the move is what the answer is built from: where the
+/// file went, and where it came from. A move that was not finished has
+/// no place in the Trash to bring back, and it is refused.
+fn undo_cleanup(store: &crate::storage::Store, id: i64) -> Result<serde_json::Value, String> {
+    let operation = store
+        .operation(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "the operation is not known".to_string())?;
+
+    let Some(trash_path) = operation.trash_path.clone() else {
+        return Err("the file was not moved to the Trash".to_string());
+    };
+
+    crate::trash::restore_from_trash(&trash_path, &operation.original_path)
+        .map_err(|e| e.to_string())?;
+
+    // The move is put back the way it was: the file is back where it
+    // was, and the record says that it was put back.
+    store
+        .record_restored(id)
+        .map_err(|e| e.to_string())?;
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "path": operation.original_path.to_string_lossy(),
+    }))
+}
+
 fn plan_to_json(plan: &crate::safety::CleanupPlan) -> serde_json::Value {
     let targets: Vec<serde_json::Value> = plan
         .targets
@@ -1843,6 +1889,7 @@ fn prepare_cleanup(
     let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
 
     let mut targets = Vec::new();
+    let mut unrecorded = Vec::new();
     for target in plan.targets.iter() {
         let path = target.path.to_string_lossy().into_owned();
 
@@ -1851,7 +1898,22 @@ fn prepare_cleanup(
             .find(|g| g.id == target.group)
             .and_then(|g| g.members.iter().find(|m| m.path == target.path));
 
+        // A file that is not in the results any more cannot be
+        // recorded, and a file that is not recorded cannot be moved.
+        // It is put back into the plan as a refusal, so that the user
+        // is told that it was left alone. It is not dropped silently: a
+        // file that vanishes from the plan without a word looks like a
+        // file that was moved to the Trash, and it was not.
         let Some(member) = member else {
+            unrecorded.push(serde_json::json!({
+                "target": {
+                    "path": path,
+                    "group": target.group,
+                    "volume": target.volume,
+                    "size": target.meta.size,
+                },
+                "reason": "the file is no longer in the results",
+            }));
             continue;
         };
 
@@ -1901,6 +1963,18 @@ fn prepare_cleanup(
 
     if let Some(object) = plan_value.as_object_mut() {
         object.insert("targets".into(), serde_json::Value::Array(targets));
+
+        // The files that could not be recorded are refusals now, and
+        // they are put with the refusals the plan already had.
+        if !unrecorded.is_empty() {
+            let mut refusals = object
+                .get("refusals")
+                .and_then(|value| value.as_array().cloned())
+                .unwrap_or_default();
+
+            refusals.extend(unrecorded);
+            object.insert("refusals".into(), serde_json::Value::Array(refusals));
+        }
     }
 
     Ok(plan_value)

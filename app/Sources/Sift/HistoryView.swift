@@ -72,6 +72,9 @@ struct HistoryView: View {
 
 /// One moved file in the log.
 struct HistoryRow: View {
+    /// The state of the app.
+    @EnvironmentObject var model: AppModel
+
     /// The operation.
     var operation: CleanupOperation
 
@@ -114,6 +117,16 @@ struct HistoryRow: View {
 
             if operation.trashPath != nil {
                 Button {
+                    Task { await model.restoreFromTrash(operation) }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Design.muted)
+                .help("Put the file back where it was")
+                .accessibilityLabel("Put \(name) back where it was")
+
+                Button {
                     reveal()
                 } label: {
                     Image(systemName: "arrow.up.forward.app")
@@ -146,6 +159,7 @@ struct HistoryRow: View {
         switch operation.state {
         case "done": return "checkmark.circle.fill"
         case "failed": return "exclamationmark.triangle.fill"
+        case "restored": return "arrow.uturn.backward.circle.fill"
         default: return "clock"
         }
     }
@@ -155,6 +169,7 @@ struct HistoryRow: View {
         switch operation.state {
         case "done": return .green
         case "failed": return .orange
+        case "restored": return .blue
         default: return Design.muted
         }
     }

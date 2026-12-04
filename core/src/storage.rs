@@ -1558,6 +1558,8 @@ pub struct Operation {
 pub const STATE_INTENT: &str = "intent";
 pub const STATE_DONE: &str = "done";
 pub const STATE_FAILED: &str = "failed";
+/// The state of a move that was put back.
+pub const STATE_RESTORED: &str = "restored";
 
 impl Store {
     /// Records the intention to move a file.
@@ -1731,6 +1733,58 @@ impl Store {
                 .filter(|op| op.state == STATE_INTENT)
                 .collect()
         })
+    }
+
+    /// One operation, by its id.
+    ///
+    /// The answer is `None` when there is no operation with that id.
+    pub fn operation(&self, id: i64) -> rusqlite::Result<Option<Operation>> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, batch_id, original_path, volume_uuid, volume_fsid, dev, ino, size,
+                    hash, keeper_path, trash_path, state, failure, created_at, finished_at
+             FROM operations
+             WHERE id = ?1",
+        )?;
+
+        let mut rows = statement.query_map(params![id], |row| {
+            Ok(Operation {
+                id: row.get(0)?,
+                batch: row.get(1)?,
+                original_path: text_to_path(&row.get::<_, String>(2)?),
+                volume_uuid: row.get(3)?,
+                volume_fsid: row.get::<_, i64>(4)? as u64,
+                dev: row.get::<_, i64>(5)? as u64,
+                ino: row.get::<_, i64>(6)? as u64,
+                size: row.get::<_, i64>(7)? as u64,
+                hash: row.get(8)?,
+                keeper_path: row.get::<_, Option<String>>(9)?.map(|p| text_to_path(&p)),
+                trash_path: row.get::<_, Option<String>>(10)?.map(|p| text_to_path(&p)),
+                state: row.get(11)?,
+                failure: row.get(12)?,
+                created_at: row.get(13)?,
+                finished_at: row.get(14)?,
+            })
+        })?;
+
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Records that a file was put back where it was.
+    ///
+    /// The state is the one of a move that was undone, and the failure
+    /// says so. The row stays in the log: the user can see that the
+    /// file was moved and that it was put back.
+    pub fn record_restored(&self, id: i64) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "UPDATE operations
+             SET state = ?2, failure = ?3, trash_path = NULL, finished_at = ?4
+             WHERE id = ?1",
+            params![id, STATE_RESTORED, "the file was put back", now()],
+        )?;
+        Ok(())
     }
 }
 

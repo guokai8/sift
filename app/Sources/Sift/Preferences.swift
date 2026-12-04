@@ -23,6 +23,14 @@ enum PreferenceKey {
     /// Whether the content of the files is compared, and not only their
     /// name and their size.
     static let preciseMatching = "Sift.preciseMatching"
+    /// How the files are matched.
+    ///
+    /// The three ways are the quick one, the sampled one and the
+    /// precise one. The setting holds the name of the way, so that the
+    /// old setting of the precise one still means the precise one.
+    static let matchMode = "Sift.matchMode"
+    /// Whether the files that live in the cloud are left alone.
+    static let skipCloudFiles = "Sift.skipCloudFiles"
     /// Whether a cleanup permission is remembered across launches.
     static let rememberCleanupPermission = "Sift.rememberCleanupPermission"
     /// The identities of the volumes that may be cleaned.
@@ -272,7 +280,34 @@ struct AppPreferences: Equatable {
     /// The precise way reads the files and compares their bytes. The
     /// answer is certain, and the cost is the whole of the data that is
     /// involved, which is slow on a big disk.
-    var preciseMatching = false
+    ///
+    /// The sampled way is between the two. It reads the head and the
+    /// tail of every file of a size that is shared, and it finds a file
+    /// that was renamed after it was copied, which the quick way does
+    /// not. Only the files that share their sample with another file are
+    /// read whole.
+    var matchMode: MatchMode = .quick
+
+    /// Whether the precise way is the one that is used.
+    ///
+    /// This is the old name of `matchMode`, and it is kept so that the
+    /// setting of an older version is not lost, and so that the tests
+    /// that ask for the precise way still ask for it.
+    var preciseMatching: Bool {
+        get { matchMode == .precise }
+        set { matchMode = newValue ? .precise : .quick }
+    }
+
+    /// Whether the files that live in the cloud are left alone.
+    ///
+    /// A file in the cloud is a placeholder: its data is on a server and
+    /// not on the disk. Reading it makes the system fetch it, and the
+    /// fetch is a network operation that the user did not ask for.
+    ///
+    /// When this is on, the scan reads only what is on the disk. The
+    /// files that are in the cloud are counted and reported, so that the
+    /// user knows that they were left alone and not overlooked.
+    var skipsCloudFiles = true
 
     /// How many bits may differ between two pictures that are still
     /// called the same.
@@ -358,6 +393,17 @@ struct AppPreferences: Equatable {
             preferences.preciseMatching = defaults.bool(forKey: PreferenceKey.preciseMatching)
         }
 
+        // The way of matching is the newer setting, and it wins over the
+        // older one when it is there.
+        if let raw = defaults.string(forKey: PreferenceKey.matchMode),
+           let mode = MatchMode(rawValue: raw) {
+            preferences.matchMode = mode
+        }
+
+        if defaults.object(forKey: PreferenceKey.skipCloudFiles) != nil {
+            preferences.skipsCloudFiles = defaults.bool(forKey: PreferenceKey.skipCloudFiles)
+        }
+
         preferences.fileKinds = defaults.stringArray(forKey: PreferenceKey.fileKinds) ?? []
 
         preferences.customTagNames = defaults.stringArray(forKey: PreferenceKey.customTagNames) ?? []
@@ -434,6 +480,62 @@ struct AppPreferences: Equatable {
         defaults.set(bucketSort.rawValue, forKey: PreferenceKey.bucketSort)
         defaults.set(bucketSortDescending, forKey: PreferenceKey.bucketSortDescending)
         defaults.set(minimumCopies, forKey: PreferenceKey.minimumCopies)
+        defaults.set(matchMode.rawValue, forKey: PreferenceKey.matchMode)
+        defaults.set(skipsCloudFiles, forKey: PreferenceKey.skipCloudFiles)
+    }
+}
+
+/// The ways the files can be matched.
+enum MatchMode: String, CaseIterable, Identifiable {
+    /// The files are put together by their name and their size.
+    ///
+    /// Nothing is read. The user judges the list.
+    case quick
+
+    /// The files are put together by the sample of their content.
+    ///
+    /// The head and the tail of every file of a size that is shared are
+    /// read. A file that was renamed after it was copied is found by
+    /// this way, and only the files that share their sample with
+    /// another file are read whole.
+    case sampled
+
+    /// The files are put together by their content.
+    ///
+    /// Every candidate is read, and the bytes are compared. The answer
+    /// is certain, and the cost is the whole of the data involved.
+    case precise
+
+    var id: String { rawValue }
+
+    /// The name the setting shows.
+    var title: String {
+        switch self {
+        case .quick: return "Quick"
+        case .sampled: return "Sampled"
+        case .precise: return "Precise"
+        }
+    }
+
+    /// What the setting says about the way.
+    var explanation: String {
+        switch self {
+        case .quick:
+            return "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk."
+        case .sampled:
+            return "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file."
+        case .precise:
+            return "The whole of each file. The answer is certain, and the scan reads all the data involved."
+        }
+    }
+
+    /// The name the core knows the way by.
+    var coreName: String {
+        switch self {
+        case .quick: return "quick"
+        case .sampled: return "sampled"
+        case .precise: return "precise"
+        }
     }
 }
 

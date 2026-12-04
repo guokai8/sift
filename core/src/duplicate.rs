@@ -80,6 +80,15 @@ pub enum MatchMode {
     ///
     /// Every candidate is read, and the bytes are compared.
     Precise,
+    /// The files are put together by the sample of their content.
+    ///
+    /// The head and the tail of the file are read, and the files whose
+    /// samples are the same are put together. A file that was renamed
+    /// after it was copied is found by this way, and the way it is
+    /// found in is much cheaper than reading the whole of every file:
+    /// only the head and the tail of a file are read, and only the
+    /// files that share their sample with another file are read whole.
+    Sampled,
 }
 
 /// The name that a file is matched by, without the marks that a copy
@@ -371,6 +380,13 @@ pub fn detect_with(
     // and their size, and nothing is read. The user judges the list.
     if mode == MatchMode::Quick {
         return quick_groups(records, &candidates, &hard_linked, &aliases, stats);
+    }
+
+    // The sampled way stops here as well, but it reads a little of every
+    // file. The name plays no part in it: a file that was renamed after
+    // it was copied is found by this way and not by the quick one.
+    if mode == MatchMode::Sampled {
+        return sampled_groups(records, &collapsed, &hard_linked, &aliases, limiter, &cancel, stats);
     }
 
     // Stage 3, 4 and 5: the content.
@@ -680,7 +696,168 @@ fn quick_groups(
     }
 }
 
-/// The hash of the name that a file is matched by.
+/// Puts the files together by their content, and reads only a little of
+/// every file.
+///
+/// The name plays no part here. Two files that hold the same bytes are
+/// found whether they are called the same thing or not, and a file that
+/// was renamed after it was copied is found with it.
+///
+/// The way it is found in is this:
+///
+/// 1. The files are put together by their size. A file whose size is
+///    alone on the disk can never be a duplicate, and it is not read.
+/// 2. The head and the tail of every file that is left are read, and
+///    the hash of those is the sample of the file. A file of a
+///    megabyte costs a few kilobytes of reading.
+/// 3. The files that share their sample with another file are read
+///    whole, and the hash of the whole file is the answer.
+///
+/// The third step is what keeps the answer certain. The sample alone is
+/// a suspicion, and a file that is only a suspect is not a target: it
+/// is confirmed before it is moved to the Trash, so that nothing is
+/// removed on the strength of a sample.
+///
+/// The cost of this is the head and the tail of every file of a size
+/// that is shared, and not the whole of every file on the disk.
+fn sampled_groups(
+    records: &[crate::scanner::FileRecord],
+    size_groups: &[Vec<usize>],
+    hard_linked: &[bool],
+    aliases: &HashMap<usize, Vec<usize>>,
+    limiter: &IoLimiter,
+    cancel: &AtomicBool,
+    mut stats: PipelineStats,
+) -> PipelineResult {
+    let members: Vec<usize> = size_groups
+        .iter()
+        .filter(|group| group.len() >= 2)
+        .flatten()
+        .copied()
+        .collect();
+
+    stats.after_partial = members.len() as u64;
+
+    // The samples are read side by side. One file after the other
+    // leaves the disk idle while the next file is being opened.
+    let samples: Vec<(usize, ContentHash)> = members
+        .par_iter()
+        .filter(|_| !cancel.load(Ordering::Relaxed))
+        .filter_map(|index| {
+            let _permit = limiter.acquire(records[*index].volume);
+            hashing::prehash(&records[*index].path, records[*index].meta.size)
+                .ok()
+                .map(|hash| (*index, hash))
+        })
+        .collect();
+
+    stats.partial_bytes = samples
+        .iter()
+        .map(|(index, _)| records[*index].meta.size.min(hashing::PREHASH_CHUNK as u64 * 2))
+        .sum();
+
+    // The files that share their sample with another file. A file whose
+    // sample is alone is not read whole: the reading of the whole file
+    // would be a waste, because there is nobody to compare it with.
+    let mut by_sample: HashMap<ContentHash, Vec<usize>> = HashMap::new();
+    for (index, hash) in &samples {
+        by_sample.entry(*hash).or_default().push(*index);
+    }
+
+    let suspects: Vec<usize> = by_sample
+        .into_values()
+        .filter(|group| group.len() >= 2)
+        .flatten()
+        .collect();
+
+    // The suspects are read whole, and the hash of the whole file is
+    // the answer. The files are read one at a time, so that the memory
+    // of the comparison is a buffer and not the size of the file.
+    let whole: Vec<(usize, ContentHash)> = suspects
+        .par_iter()
+        .filter(|_| !cancel.load(Ordering::Relaxed))
+        .filter_map(|index| {
+            let _permit = limiter.acquire(records[*index].volume);
+            hashing::full_hash(&records[*index].path)
+                .ok()
+                .map(|hash| (*index, hash))
+        })
+        .collect();
+
+    stats.full_bytes = whole
+        .iter()
+        .map(|(index, _)| records[*index].meta.size)
+        .sum();
+
+    let mut by_whole: HashMap<ContentHash, Vec<usize>> = HashMap::new();
+    for (index, hash) in &whole {
+        by_whole.entry(*hash).or_default().push(*index);
+    }
+
+    let mut groups: Vec<DuplicateGroup> = Vec::new();
+    let mut next_id = 1u64;
+
+    for (hash, mut members) in by_whole {
+        // The other names of a file are carried into the group, so that
+        // the list shows that two entries are one file.
+        let mut all = Vec::with_capacity(members.len());
+        for &index in &members {
+            all.push(index);
+            if let Some(extra) = aliases.get(&index) {
+                all.extend(extra.iter().copied());
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+
+        if all.len() < 2 {
+            continue;
+        }
+
+        // The members that hold the same file are collapsed, the same
+        // way the quick way collapses them.
+        let mut seen: HashMap<FileId, usize> = HashMap::new();
+        let mut kept: Vec<usize> = Vec::with_capacity(all.len());
+        for index in all {
+            let id = records[index].meta.id();
+            if seen.insert(id, index).is_none() {
+                kept.push(index);
+            }
+        }
+        members = kept;
+
+        if members.len() < 2 {
+            continue;
+        }
+
+        groups.push(build_group(
+            next_id,
+            &members,
+            records,
+            hard_linked,
+            aliases,
+            &[],
+            Verification::Verified,
+            hash,
+        ));
+        next_id += 1;
+    }
+
+    stats.after_full = groups.iter().map(|g| g.members.len() as u64).sum();
+    stats.after_compare = stats.after_full;
+
+    groups.sort_by(|a, b| {
+        b.duplicate_data()
+            .cmp(&a.duplicate_data())
+            .then_with(|| a.members[0].path.cmp(&b.members[0].path))
+    });
+
+    PipelineResult {
+        groups,
+        stats,
+        unresolved: Vec::new(),
+    }
+}
 ///
 /// The name is hashed and the hash is the key of the map of the groups,
 /// so that the map does not hold a copy of the name of every file on
