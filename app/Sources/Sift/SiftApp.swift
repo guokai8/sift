@@ -43,18 +43,7 @@ struct SiftApp: App {
                     // SwiftUI does not exist at that moment, and a
                     // window that cannot be found cannot be put
                     // anywhere or measured.
-                    if let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) {
-                        delegate.placeWindowOnAVisibleScreen(window)
-
-                        // The layout of SwiftUI goes on after the view
-                        // has appeared, and it makes the window as big
-                        // as the panels want to be. The window is put
-                        // back at the size the user chose once the
-                        // layout has settled.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            delegate.placeWindowOnAVisibleScreen(window)
-                        }
-                    }
+                    delegate.placeWindowOnAVisibleScreen()
 
                     if CommandLine.arguments.contains("--open-settings") {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -267,12 +256,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// replaces the one before it.
     private var resizeTask: Task<Void, Never>?
 
-    /// Whether the app is putting the window in its place.
-    ///
-    /// The resize that the app does itself is not a size the user
-    /// chose, and it is not written down.
-    private var isPlacingWindow = false
-
     /// Writes down the size of the window when the app is closed.
     ///
     /// The size is written down when the window is resized and when
@@ -299,8 +282,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Writes down the size of the window, when there is one to write
     /// down.
     private func rememberTheSizeOfTheWindow() {
-        guard !isPlacingWindow else { return }
-
         let window = mainWindow
             ?? NSApp.keyWindow
             ?? NSApp.windows.first(where: { $0.isVisible })
@@ -364,6 +345,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A window that hangs over the edge of the screen cannot be moved
     /// with the mouse, and a window that is bigger than the screen it
     /// is on does not fit. Both are put right.
+    func placeWindowOnAVisibleScreen() {
+        // The window of a scene of SwiftUI is made by the system, and
+        // it is not there the moment the view appears. The window is
+        // looked for again a moment later: a window that cannot be
+        // found cannot be put anywhere, and the size the user chose
+        // would never be written down.
+        guard let window = AppDelegate.mainWindowOfTheApp() else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.placeWindowOnAVisibleScreen()
+            }
+            return
+        }
+
+        placeWindowOnAVisibleScreen(window)
+    }
+
+    /// The window of the app.
+    ///
+    /// The window of a scene of SwiftUI has the name of the scene, and
+    /// the scene of the app is called "Sift". A window that is not
+    /// visible yet is not taken, because a window that is not visible
+    /// is a window that is not on a screen.
+    static func mainWindowOfTheApp() -> NSWindow? {
+        NSApp.windows.first(where: { $0.isVisible && $0.title == "Sift" })
+            ?? NSApp.windows.first(where: { $0.title == "Sift" })
+            ?? NSApp.windows.first(where: { $0.isVisible })
+    }
+
     func placeWindowOnAVisibleScreen(_ window: NSWindow) {
         let screens = NSScreen.screens
 
@@ -427,22 +436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         guard newFrame.size != frame.size || newFrame.origin != frame.origin else { return }
 
-        // The resize that the app does itself is not a size the user
-        // chose: the window may have been made smaller to fit the
-        // screen it is on. Writing that size down would lose the size
-        // the user chose, and the window would never open at that size
-        // again.
-        isPlacingWindow = true
-
         window.setFrame(newFrame, display: true)
-
-        // The flag is taken down a moment later, so that the resize
-        // that the app does is not written down, and a resize the user
-        // does right after it is.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(400))
-            self?.isPlacingWindow = false
-        }
     }
     /// Holds the window at the size the user chose.
     ///
@@ -516,11 +510,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The moment later is there so that a resize that is still going
     /// on is not measured in the middle of it.
     private func rememberWindowSizeLater(_ window: NSWindow) {
-        // The resize that the app does when it puts the window in its
-        // place is not the size the user chose, and it is not written
-        // down.
-        guard !isPlacingWindow else { return }
-
         resizeTask?.cancel()
 
         resizeTask = Task { @MainActor [weak self] in
