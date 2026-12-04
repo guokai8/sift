@@ -1663,6 +1663,62 @@ impl Store {
         Ok(())
     }
 
+    /// Keeps the log from growing without end.
+    ///
+    /// The log holds what the user did, and the user can look at it for
+    /// a long time. Only the newest rows are kept: the older ones are
+    /// not what the user is looking for, and they cost space that the
+    /// app does not need.
+    ///
+    /// The rows that were put back are kept for longer than the rest,
+    /// because a file that was put back can still be put back again.
+    pub fn trim_operations(&self, keep: u32) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "DELETE FROM operations
+             WHERE id NOT IN (
+                 SELECT id FROM operations ORDER BY id DESC LIMIT ?1
+             )
+             AND id NOT IN (
+                 SELECT id FROM operations WHERE state = ?2 ORDER BY id DESC LIMIT ?3
+             )",
+            params![keep as i64, STATE_RESTORED, keep as i64],
+        )?;
+        Ok(())
+    }
+
+    /// Gives the space of the deleted rows back to the system.
+    ///
+    /// SQLite keeps the pages of a deleted row until the file is
+    /// packed. A scan that found many duplicates and then deleted them
+    /// leaves the file the size it was, and the space is only given
+    /// back when this is called.
+    ///
+    /// The write-ahead log is checkpointed as well. The store writes in
+    /// that mode, and the packed pages sit in the log until the log is
+    /// written into the file. Without the checkpoint the file on the
+    /// disk stays the size it was.
+    ///
+    /// The packing is only done when the space that is free is worth
+    /// it. Packing rewrites the whole file, and a store of a big disk
+    /// is slow to write, so a file that is mostly full is left alone.
+    pub fn compact(&self) -> rusqlite::Result<()> {
+        let (pages, free): (i64, i64) = self.connection.query_row(
+            "SELECT (SELECT page_count FROM pragma_page_count),
+                    (SELECT freelist_count FROM pragma_freelist_count)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+
+        // A quarter of the file has to be free, and there have to be
+        // enough pages for it to be worth the writing.
+        if free < pages / 4 || free < 64 {
+            return Ok(());
+        }
+
+        self.connection.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
     /// The operations of a batch.
     pub fn operations(&self, batch: Option<&str>, limit: u32) -> rusqlite::Result<Vec<Operation>> {
         let mut statement = self.connection.prepare(
@@ -3122,6 +3178,90 @@ mod tests {
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].state, STATE_FAILED);
         assert_eq!(ops[0].failure.as_deref(), Some("no trash"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_log_does_not_grow_without_end() {
+        let dir = temp_dir("trim");
+        let store = open_in_memory().unwrap();
+
+        // Fifty rows are written, and the newest five are kept.
+        for index in 0..50 {
+            let file = dir.join(format!("file-{index}.txt"));
+            std::fs::write(&file, b"hello").unwrap();
+            let meta = FileMeta::read(&std::fs::metadata(&file).unwrap());
+            store
+                .record_intent("batch-1", &file, None, &meta, None, None)
+                .unwrap();
+        }
+
+        store.trim_operations(5).unwrap();
+
+        let ops = store.operations(Some("batch-1"), 100).unwrap();
+        assert_eq!(ops.len(), 5);
+
+        // The newest rows are the ones that are kept.
+        assert_eq!(ops[0].original_path, dir.join("file-49.txt"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_was_put_back_is_kept_longer() {
+        let dir = temp_dir("trim-restored");
+        let store = open_in_memory().unwrap();
+
+        let mut ids = Vec::new();
+        for index in 0..20 {
+            let file = dir.join(format!("file-{index}.txt"));
+            std::fs::write(&file, b"hello").unwrap();
+            let meta = FileMeta::read(&std::fs::metadata(&file).unwrap());
+            ids.push(
+                store
+                    .record_intent("batch-1", &file, None, &meta, None, None)
+                    .unwrap(),
+            );
+        }
+
+        // The oldest row is put back.
+        store.record_restored(ids[0]).unwrap();
+
+        store.trim_operations(5).unwrap();
+
+        let ops = store.operations(Some("batch-1"), 100).unwrap();
+
+        // The five newest rows and the one that was put back.
+        assert_eq!(ops.len(), 6);
+        assert!(ops.iter().any(|op| op.id == ids[0]));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_space_of_the_deleted_rows_is_given_back() {
+        let dir = temp_dir("compact");
+        let path = dir.join("store.db");
+
+        {
+            let store = crate::storage::open(&path).unwrap();
+            for index in 0..2000 {
+                let file = dir.join(format!("file-{index}.txt"));
+                std::fs::write(&file, b"hello").unwrap();
+                let meta = FileMeta::read(&std::fs::metadata(&file).unwrap());
+                store
+                    .record_intent("batch-1", &file, None, &meta, None, None)
+                    .unwrap();
+            }
+            store.trim_operations(10).unwrap();
+            store.compact().unwrap();
+        }
+
+        // The file holds ten rows, so it is small. Without the packing
+        // it would still be the size of the two thousand rows.
+        let size = std::fs::metadata(&path).unwrap().len();
+        assert!(size < 200_000, "the file did not shrink: {size}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

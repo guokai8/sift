@@ -1366,6 +1366,14 @@ fn start_scan(
                     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
                     let _ = store.clear_results();
                     let _ = store.store_groups(&result.groups);
+
+                    // The log is kept from growing without end, and the
+                    // space of the rows that are gone is given back.
+                    // A scan of a big disk writes a lot of rows, and the
+                    // file of the store would grow for as long as the
+                    // app is used.
+                    let _ = store.trim_operations(1000);
+                    let _ = store.compact();
                 }
 
                 *engine_stats.write().unwrap_or_else(|e| e.into_inner()) = Some(result.stats);
