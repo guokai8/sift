@@ -152,4 +152,26 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.double(forKey: PreferenceKey.windowWidth), window.frame.width)
         XCTAssertEqual(UserDefaults.standard.double(forKey: PreferenceKey.windowHeight), window.frame.height)
     }
+
+    /// The size the user chose is kept, even on a small screen.
+    ///
+    /// A window that was made to fit a small screen must not push that
+    /// smaller size into the place where the user's own size is kept:
+    /// the user's size is used again the next time the app is opened
+    /// on a screen that can hold it.
+    func testTheChosenSizeSurvivesASmallScreen() {
+        AppDelegate.rememberWindowSize(CGSize(width: 1400, height: 900))
+
+        let small = CGRect(x: 0, y: 0, width: 800, height: 600)
+
+        // The window opens smaller than the user wanted, because the
+        // screen is small.
+        let opened = AppDelegate.windowSize(for: small)
+        XCTAssertEqual(opened.width, 800 - 48)
+
+        // The size the user chose is still there.
+        let chosen = AppDelegate.chosenWindowSize(for: small)
+        XCTAssertEqual(chosen.width, 1400)
+        XCTAssertEqual(chosen.height, 900)
+    }
 }

@@ -425,7 +425,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // window was not resized by the user, but this is the size it
         // opens at, and it has to be kept so that the window opens at
         // the same size the next time.
-        AppDelegate.rememberWindowSize(newFrame.size)
+        //
+        // The size the user chose is written down, and not the size
+        // the window was made to fit the screen. A window that was
+        // made smaller to fit a small screen must not push that
+        // smaller size into the place where the user's own size is
+        // kept: the user's size is used again the next time the app
+        // is opened on a screen that can hold it.
+        AppDelegate.rememberWindowSize(AppDelegate.chosenWindowSize(for: visible))
 
         // The layout of SwiftUI asks the window to be as big as the
         // panels inside it want to be, and it does that after the
@@ -533,6 +540,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         UserDefaults.standard.set(Double(size.width), forKey: PreferenceKey.windowWidth)
         UserDefaults.standard.set(Double(size.height), forKey: PreferenceKey.windowHeight)
+    }
+
+    /// The size the user chose, without the screen in the way.
+    ///
+    /// The size the user chose is kept as it is, even when the screen
+    /// it is put on is too small for it. The window is made to fit the
+    /// screen when it opens, but the size the user chose is not lost by
+    /// that, and it is used again on a screen that can hold it.
+    ///
+    /// A window that the user has never sized opens at a share of the
+    /// screen.
+    static func chosenWindowSize(for visible: CGRect) -> CGSize {
+        let chosenWidth = UserDefaults.standard.double(forKey: PreferenceKey.windowWidth)
+        let chosenHeight = UserDefaults.standard.double(forKey: PreferenceKey.windowHeight)
+
+        guard chosenWidth > 0, chosenHeight > 0 else {
+            let wanted = AppDelegate.openingSize(for: visible)
+            return CGSize(width: wanted.width, height: wanted.height)
+        }
+
+        return CGSize(width: chosenWidth, height: chosenHeight)
     }
 
     /// The size the window opens at, on a screen of the given size.
