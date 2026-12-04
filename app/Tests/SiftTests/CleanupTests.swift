@@ -262,6 +262,62 @@ final class CleanupTests: XCTestCase {
         }
     }
 
+    /// The undo command puts the last move back.
+    ///
+    /// The command is what the undo button and the undo key of the
+    /// system call, so it has to do the same thing as the button of the
+    /// log does.
+    func testTheUndoCommandPutsTheLastMoveBack() async throws {
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        let copies = model.selectedPaths
+
+        await model.moveSelectionToTrash()
+
+        // The last move is the newest one, and it is the one that the
+        // undo command puts back.
+        guard let operation = model.lastMovedOperation else {
+            XCTFail("there is no move that can be undone")
+            return
+        }
+
+        let moved = operation.originalPath
+        XCTAssertTrue(
+            copies.contains(moved),
+            "the move that is undone is not one of the copies"
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: moved),
+            "the copy was not moved"
+        )
+
+        await model.undoTheLastMove()
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: moved),
+            "the file was not put back"
+        )
+
+        // The move that was put back is not a move that can be put back
+        // again. The other copies that were moved are still in the
+        // Trash, and they can still be put back.
+        XCTAssertFalse(
+            model.lastMovedOperation?.id == operation.id,
+            "the undone move is still undoable"
+        )
+
+        if let trashPath = operation.trashPath {
+            trashed.append((URL(fileURLWithPath: moved), URL(fileURLWithPath: trashPath)))
+        }
+    }
+
     /// A cleanup from the organize mode moves the copies and keeps the
     /// keeper.
     ///

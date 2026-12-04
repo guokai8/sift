@@ -2256,6 +2256,182 @@
           }
         }
       }
+    },
+    "Quick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick"
+          }
+        }
+      }
+    },
+    "Sampled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sampled"
+          }
+        }
+      }
+    },
+    "Precise": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precise"
+          }
+        }
+      }
+    },
+    "Skip files in the cloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip files in the cloud"
+          }
+        }
+      }
+    },
+    "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk."
+          }
+        }
+      }
+    },
+    "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file."
+          }
+        }
+      }
+    },
+    "The whole of each file. The answer is certain, and the scan reads all the data involved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole of each file. The answer is certain, and the scan reads all the data involved."
+          }
+        }
+      }
+    },
+    "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain."
+          }
+        }
+      }
+    },
+    "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network."
+          }
+        }
+      }
+    },
+    "Put the file back where it was": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put the file back where it was"
+          }
+        }
+      }
+    },
+    "Put \\(name) back where it was": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put \\(name) back where it was"
+          }
+        }
+      }
+    },
+    "Undo Move to Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Move to Trash"
+          }
+        }
+      }
+    },
+    "Redo Move to Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo Move to Trash"
+          }
+        }
+      }
+    },
+    "That file was not moved to the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That file was not moved to the Trash."
+          }
+        }
+      }
+    },
+    "There is nothing to undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to undo."
+          }
+        }
+      }
+    },
+    "the app stopped before the file was moved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the app stopped before the file was moved"
+          }
+        }
+      }
     }
   }
 }
