@@ -191,13 +191,13 @@ final class CleanupTests: XCTestCase {
         XCTAssertFalse(model.history.isEmpty, "the log holds nothing")
     }
 
-    /// The button of the move stays alive when the drive is not allowed.
+    /// The button of the move asks for the permission it needs.
     ///
     /// The button used to be greyed out, and a greyed out button does
     /// not show its own tip: the user was left with a dead button and
-    /// no word about why. The button is alive, and the reason is said
-    /// when it is pressed.
-    func testTheMoveIsAskedForAndTheReasonIsSaid() async {
+    /// no word about why. The button is alive, and pressing it asks
+    /// for the permission on the drive the duplicates are on.
+    func testTheMoveIsAskedForAndThePermissionIsAskedFor() async {
         await await scanAndWait()
 
         guard let group = model.page.groups.first else {
@@ -209,29 +209,107 @@ final class CleanupTests: XCTestCase {
         model.selectGroup(group)
         XCTAssertEqual(model.selectedCount, 2)
 
-        XCTAssertNotNil(
-            model.cleanupBlockedReason,
-            "the reason the move is refused is not known"
+        // The drive that holds the files is named.
+        XCTAssertEqual(
+            model.volumesNeedingPermission.count,
+            1,
+            "the drive that holds the copies is not named"
         )
+        XCTAssertEqual(
+            model.volumesNeedingPermission.first?.mount,
+            "/",
+            "the wrong drive is named"
+        )
+
+        // The button is pressed.
+        model.requestTrashMove()
+
+        // The user is asked, and the sheet is showing.
+        XCTAssertTrue(
+            model.isPermissionPromptShowing,
+            "the permission was not asked for"
+        )
+        XCTAssertNil(model.lastError, "the user was given a dead end")
+    }
+
+    /// The permission the user gave is honoured, and the move happens.
+    func testThePermissionTheUserGaveIsHonoured() async {
+        await await scanAndWait()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        model.requestTrashMove()
+
+        XCTAssertTrue(model.isPermissionPromptShowing, "the permission was not asked for")
+
+        let copies = model.selectedPaths
+
+        // The user says yes.
+        await model.grantCleanupPermission()
+
+        XCTAssertFalse(model.isPermissionPromptShowing, "the sheet stayed open")
+        XCTAssertTrue(
+            model.volumesNeedingPermission.isEmpty,
+            "the drive is still asked about"
+        )
+
+        // The question about the move is asked now, and not before.
+        XCTAssertTrue(
+            model.isTrashConfirmationPending,
+            "the move was not asked about"
+        )
+
+        // The user confirms, and the copies are moved.
+        model.confirmTrashMove()
+
+        // The move runs on a task of its own, and the test waits for
+        // it to be over.
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            let remaining = copies.filter {
+                FileManager.default.fileExists(atPath: $0)
+            }
+            if remaining.isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+
+        for path in copies {
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: path),
+                "the copy at \(path) was not moved"
+            )
+        }
+    }
+
+    /// The user can say no, and nothing is moved.
+    func testTheUserCanSayNo() async {
+        await await scanAndWait()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        model.requestTrashMove()
+
+        XCTAssertTrue(model.isPermissionPromptShowing, "the permission was not asked for")
 
         let before = (try? FileManager.default.subpathsOfDirectory(
             atPath: workDirectory.path
         ).count) ?? 0
 
-        // The button is pressed.
-        model.requestTrashMove()
-
-        // The user is told why, and nothing was moved.
-        let message = model.lastError ?? ""
-        XCTAssertFalse(message.isEmpty, "the user was not told anything")
-        XCTAssertTrue(
-            message.contains("not allowed"),
-            "the reason is not said: \(message)"
-        )
+        model.declineCleanupPermission()
 
         let after = (try? FileManager.default.subpathsOfDirectory(
             atPath: workDirectory.path
         ).count) ?? 0
+
+        XCTAssertFalse(model.isPermissionPromptShowing, "the sheet stayed open")
         XCTAssertEqual(before, after, "a file was moved without permission")
     }
 

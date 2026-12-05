@@ -4323,6 +4323,83 @@
           }
         }
       }
+    },
+    "Allow Cleanup on This Drive?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Cleanup on This Drive?"
+          }
+        }
+      }
+    },
+    "Allow and Continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow and Continue"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
+          }
+        }
+      }
+    },
+    "Sift moves duplicates to the Trash, where they can be put back. A drive has to be allowed before anything on it is moved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sift moves duplicates to the Trash, where they can be put back. A drive has to be allowed before anything on it is moved."
+          }
+        }
+      }
+    },
+    "Every file is checked again before it is moved, and the keeper of each group stays where it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every file is checked again before it is moved, and the keeper of each group stays where it is."
+          }
+        }
+      }
+    },
+    "Cleanup is not allowed on %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup is not allowed on %@."
+          }
+        }
+      }
+    },
+    "Allow cleanup on this drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow cleanup on this drive"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

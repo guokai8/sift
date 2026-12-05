@@ -273,6 +273,7 @@ final class AppModel: ObservableObject {
     private func recalculateSelection() {
         var total: UInt64 = 0
         var blocked: String?
+        var needs: Set<UInt32> = []
 
         let byIndex = volumesByIndex
 
@@ -291,11 +292,37 @@ final class AppModel: ObservableObject {
             if let reason = cleanupBlockedReason(volume) {
                 blocked = reason
             }
+
+            // A drive that is not allowed is a drive the user can say
+            // yes to. The ones that cannot be said yes to — a drive
+            // that is read-only, a drive that is not there — are not
+            // asked about.
+            if !volume.isReadOnly, !cleanupAllowedVolumes.contains(volume.index) {
+                needs.insert(volume.index)
+            }
         }
 
         cachedSelectedSize = total
         cachedCleanupBlockedReason = blocked
+        cachedVolumesNeedingPermission = needs
+
+        // The drives the user has to say yes to are published, so that
+        // the sheet has them the moment the picking changes.
+        let asked = volumes
+            .filter { needs.contains($0.index) }
+            .sorted { $0.name < $1.name }
+        if asked != volumesNeedingPermission {
+            volumesNeedingPermission = asked
+        }
     }
+
+    /// The drives among the picked files that the user has not allowed
+    /// yet.
+    ///
+    /// The drives are asked about in the sheet that says what is about
+    /// to happen, so that the user says yes to the cleanup there and
+    /// not in a corner of the window they may never find.
+    private var cachedVolumesNeedingPermission: Set<UInt32> = []
 
     /// The group the user has focused.
     @Published var focusedGroup: UInt64?
@@ -434,6 +461,18 @@ final class AppModel: ObservableObject {
 
     /// Whether the move to the Trash is waiting for the user's answer.
     @Published var isTrashConfirmationPending = false
+
+    /// The drives among the picked files that the user has not allowed
+    /// yet.
+    ///
+    /// The sheet that asks for the permission shows them, and the user
+    /// says yes there. The permission is asked for where the cleanup
+    /// is asked for, and not in a corner of the window that the user
+    /// may never find.
+    @Published var volumesNeedingPermission: [Volume] = []
+
+    /// Whether the sheet that asks for the permission is showing.
+    @Published var isPermissionPromptShowing = false
 
     /// Whether a scan has been started already.
     ///
@@ -2433,9 +2472,18 @@ final class AppModel: ObservableObject {
     func requestTrashMove() {
         guard !selectedPaths.isEmpty else { return }
 
-        // A drive that is not allowed for cleaning is said here and now,
-        // and not by a button that cannot be pressed. The button stays
-        // alive, the user presses it, and the reason is shown.
+        // A drive that is not allowed for cleaning is asked about here
+        // and now. The user pressed the button because they want the
+        // duplicates gone, and the answer is yes or no to the cleanup
+        // on that drive — not a dead end that says the drive is not
+        // allowed and leaves the user to find the switch themselves.
+        if !volumesNeedingPermission.isEmpty {
+            isPermissionPromptShowing = true
+            return
+        }
+
+        // A drive that cannot be allowed at all — one that is read-only
+        // or one that is not there — is said here and now.
         if let blocked = cleanupBlockedReason {
             lastError = blocked
             return
@@ -2447,6 +2495,31 @@ final class AppModel: ObservableObject {
         }
 
         Task { await moveSelectionToTrash() }
+    }
+
+    /// Gives the permission the user agreed to, and asks again.
+    ///
+    /// The permission is given to the drives the user said yes to. The
+    /// move is then asked for again, so that the sheet of the question
+    /// about the move is still shown.
+    func grantCleanupPermission() async {
+        for volume in volumesNeedingPermission {
+            await setCleanupAllowed(true, for: volume)
+        }
+        volumesNeedingPermission = []
+        isPermissionPromptShowing = false
+
+        // The picking is worked out again, because the drives are
+        // allowed now and the reason they were refused is gone.
+        recalculateSelection()
+
+        requestTrashMove()
+    }
+
+    /// Gives up on the permission, and on the move with it.
+    func declineCleanupPermission() {
+        volumesNeedingPermission = []
+        isPermissionPromptShowing = false
     }
 
     /// Performs the move the user has confirmed.

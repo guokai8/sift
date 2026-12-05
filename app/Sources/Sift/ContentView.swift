@@ -120,6 +120,10 @@ struct ContentView: View {
             DriveChooserSheet()
                 .environmentObject(model)
         }
+        .sheet(isPresented: $model.isPermissionPromptShowing) {
+            CleanupPermissionSheet()
+                .environmentObject(model)
+        }
         .sheet(isPresented: $model.isSimilarSheetShowing) {
             SimilarImagesSheet()
                 .environmentObject(model)
