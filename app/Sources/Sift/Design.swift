@@ -353,9 +353,9 @@ struct ResultSummary: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            StatValue(value: "\(groups)", label: "groups")
-            StatValue(value: "\(files)", label: "files")
-            StatValue(value: reclaimable, label: "can be freed", isHighlighted: true)
+            StatValue(value: "\(groups)", label: String(localized: "groups"))
+            StatValue(value: "\(files)", label: String(localized: "files"))
+            StatValue(value: reclaimable, label: String(localized: "can be freed"), isHighlighted: true)
 
             Spacer(minLength: 8)
 

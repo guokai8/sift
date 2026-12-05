@@ -3,6 +3,12 @@ app/.build/
 app/build/
 dist/
 
+# The leftovers of a direct swiftc run: the module dependency files
+# and the module interface files land in the folder the command was
+# run in.
+app/*.d
+app/*.dia
+
 # The build of the core.
 core/target/
 

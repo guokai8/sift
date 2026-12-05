@@ -27,6 +27,11 @@ struct SettingsView: View {
                     Label("Advanced", systemImage: "gearshape.2")
                 }
 
+            RulesSettings()
+                .tabItem {
+                    Label("Rules", systemImage: "list.bullet.rectangle")
+                }
+
             ScheduleSettings()
                 .tabItem {
                     Label("Schedule", systemImage: "clock.arrow.circlepath")
@@ -486,6 +491,93 @@ struct AdvancedSettings: View {
                 model.preferences.excludedFolders.append(url)
             }
         }
+    }
+}
+
+/// The rules of the app: what a cleanup should do, and what it should
+/// never touch.
+///
+/// The rules live in a file of their own, so that they can be written
+/// down once and used again. This page shows the file, and it can be
+/// opened and written by hand.
+struct RulesSettings: View {
+    /// The state of the app.
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                if let rules = model.rules {
+                    if let recipe = rules.recipe {
+                        LabeledContent("Cleanup", value: "\(recipe.paths.count) folder(s)")
+                        LabeledContent("Keeps", value: (rules.recipeKeeperRule ?? model.preferences.keeperRule).title)
+                        LabeledContent("Moves the files", value: recipe.movesFiles == true ? "Yes" : "No")
+                    } else {
+                        Text("The file has no cleanup in it.")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("There are no rules yet.")
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("The rules file")
+            } footer: {
+                Text("The rules are in a JSON file, so that they can be written by hand and read by anything else. A cleanup that moves the files on its own has to be asked for in the file.")
+            }
+
+            if let problem = model.rulesProblem {
+                Section {
+                    Text(problem)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                Button {
+                    openTheRulesFile()
+                } label: {
+                    Label("Open the Rules File", systemImage: "doc.text")
+                }
+
+                Button {
+                    revealTheRulesFile()
+                } label: {
+                    Label("Show in Finder", systemImage: "folder")
+                }
+                .disabled(model.rules == nil)
+
+                Button {
+                    model.loadRules()
+                } label: {
+                    Label("Read the File Again", systemImage: "arrow.clockwise")
+                }
+            } header: {
+                Text("The file")
+            } footer: {
+                Text("The file is at \(CleanupRules.fileURL.path).")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    /// Opens the rules file in the editor of the system.
+    private func openTheRulesFile() {
+        let url = CleanupRules.fileURL
+
+        if !FileManager.default.fileExists(atPath: url.path) {
+            // The file is made when it is opened, so that the person
+            // has something to write in.
+            let empty = CleanupRules()
+            try? empty.save()
+        }
+
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Shows the rules file in the Finder.
+    private func revealTheRulesFile() {
+        NSWorkspace.shared.activateFileViewerSelecting([CleanupRules.fileURL])
     }
 }
 

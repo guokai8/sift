@@ -89,9 +89,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .system: return "System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return String(localized: "System")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
         }
     }
 
@@ -126,12 +126,12 @@ enum KeeperRule: String, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .shortestPath: return "Shortest Path"
-        case .longestPath: return "Longest Path"
-        case .newest: return "Newest"
-        case .oldest: return "Oldest"
-        case .firstVolume: return "First Drive"
-        case .lastVolume: return "Last Drive"
+        case .shortestPath: return String(localized: "Shortest Path")
+        case .longestPath: return String(localized: "Longest Path")
+        case .newest: return String(localized: "Newest")
+        case .oldest: return String(localized: "Oldest")
+        case .firstVolume: return String(localized: "First Drive")
+        case .lastVolume: return String(localized: "Last Drive")
         }
     }
 
@@ -151,17 +151,17 @@ enum KeeperRule: String, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .shortestPath:
-            return "Keeps the copy with the fewest folders in its path."
+            return String(localized: "Keeps the copy with the fewest folders in its path.")
         case .longestPath:
-            return "Keeps the copy with the most folders in its path."
+            return String(localized: "Keeps the copy with the most folders in its path.")
         case .newest:
-            return "Keeps the copy that was changed last."
+            return String(localized: "Keeps the copy that was changed last.")
         case .oldest:
-            return "Keeps the copy that was changed first."
+            return String(localized: "Keeps the copy that was changed first.")
         case .firstVolume:
-            return "Keeps the copy on the first drive, when the copies are on several."
+            return String(localized: "Keeps the copy on the first drive, when the copies are on several.")
         case .lastVolume:
-            return "Keeps the copy on the last drive, when the copies are on several."
+            return String(localized: "Keeps the copy on the last drive, when the copies are on several.")
         }
     }
 }
@@ -180,11 +180,11 @@ enum GroupSort: String, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .natural: return "Scan Order"
-        case .size: return "File Size"
-        case .copies: return "Number of Copies"
-        case .freed: return "Space That Can Be Freed"
-        case .name: return "Name"
+        case .natural: return String(localized: "Scan Order")
+        case .size: return String(localized: "File Size")
+        case .copies: return String(localized: "Number of Copies")
+        case .freed: return String(localized: "Space That Can Be Freed")
+        case .name: return String(localized: "Name")
         }
     }
 
@@ -227,10 +227,10 @@ enum BucketSort: String, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .freed: return "Space That Can Be Freed"
-        case .files: return "Number of Files"
-        case .groups: return "Number of Groups"
-        case .name: return "Name"
+        case .freed: return String(localized: "Space That Can Be Freed")
+        case .files: return String(localized: "Number of Files")
+        case .groups: return String(localized: "Number of Groups")
+        case .name: return String(localized: "Name")
         }
     }
 
@@ -286,7 +286,13 @@ struct AppPreferences: Equatable {
     /// that was renamed after it was copied, which the quick way does
     /// not. Only the files that share their sample with another file are
     /// read whole.
-    var matchMode: MatchMode = .quick
+    ///
+    /// This is the default. The quick way finds the copies that were
+    /// made by the Finder and by the file managers, which is most of
+    /// them, and it reads nothing. The sampled way finds the copies
+    /// that were renamed as well, and it reads the head and the tail of
+    /// the files that share a size, which is a small part of the disk.
+    var matchMode: MatchMode = .sampled
 
     /// Whether the precise way is the one that is used.
     ///
@@ -389,8 +395,13 @@ struct AppPreferences: Equatable {
             preferences.includeHiddenFiles = defaults.bool(forKey: PreferenceKey.includeHiddenFiles)
         }
 
-        if defaults.object(forKey: PreferenceKey.preciseMatching) != nil {
-            preferences.preciseMatching = defaults.bool(forKey: PreferenceKey.preciseMatching)
+        // The old setting was a switch between the quick way and the
+        // precise one. It is read only when it was on: the switch was
+        // off to begin with, so an old user who never touched it gets
+        // the new default of the sampled way.
+        if defaults.object(forKey: PreferenceKey.preciseMatching) != nil,
+           defaults.bool(forKey: PreferenceKey.preciseMatching) {
+            preferences.matchMode = .precise
         }
 
         // The way of matching is the newer setting, and it wins over the
@@ -466,7 +477,6 @@ struct AppPreferences: Equatable {
         defaults.set(minimumFileSize, forKey: PreferenceKey.minimumFileSize)
         defaults.set(similarPictureDistance, forKey: PreferenceKey.similarPictureDistance)
         defaults.set(includeHiddenFiles, forKey: PreferenceKey.includeHiddenFiles)
-        defaults.set(preciseMatching, forKey: PreferenceKey.preciseMatching)
         defaults.set(fileKinds, forKey: PreferenceKey.fileKinds)
         defaults.set(customTagNames, forKey: PreferenceKey.customTagNames)
         defaults.set(
@@ -511,9 +521,9 @@ enum MatchMode: String, CaseIterable, Identifiable {
     /// The name the setting shows.
     var title: String {
         switch self {
-        case .quick: return "Quick"
-        case .sampled: return "Sampled"
-        case .precise: return "Precise"
+        case .quick: return String(localized: "Quick")
+        case .sampled: return String(localized: "Sampled")
+        case .precise: return String(localized: "Precise")
         }
     }
 
@@ -521,11 +531,11 @@ enum MatchMode: String, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .quick:
-            return "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk."
+            return String(localized: "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk.")
         case .sampled:
-            return "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file."
+            return String(localized: "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file.")
         case .precise:
-            return "The whole of each file. The answer is certain, and the scan reads all the data involved."
+            return String(localized: "The whole of each file. The answer is certain, and the scan reads all the data involved.")
         }
     }
 
@@ -558,13 +568,13 @@ enum MinimumFileSize: Int, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .any: return "Any size"
-        case .oneKilobyte: return "1 KB"
-        case .tenKilobytes: return "10 KB"
-        case .oneHundredKilobytes: return "100 KB"
-        case .oneMegabyte: return "1 MB"
-        case .tenMegabytes: return "10 MB"
-        case .oneHundredMegabytes: return "100 MB"
+        case .any: return String(localized: "Any size")
+        case .oneKilobyte: return String(localized: "1 KB")
+        case .tenKilobytes: return String(localized: "10 KB")
+        case .oneHundredKilobytes: return String(localized: "100 KB")
+        case .oneMegabyte: return String(localized: "1 MB")
+        case .tenMegabytes: return String(localized: "10 MB")
+        case .oneHundredMegabytes: return String(localized: "100 MB")
         }
     }
 }
@@ -589,12 +599,12 @@ enum FileKind: String, CaseIterable, Identifiable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .images: return "Images"
-        case .documents: return "Documents"
-        case .archives: return "Archives"
-        case .audio: return "Audio"
-        case .video: return "Video"
-        case .code: return "Code"
+        case .images: return String(localized: "Images")
+        case .documents: return String(localized: "Documents")
+        case .archives: return String(localized: "Archives")
+        case .audio: return String(localized: "Audio")
+        case .video: return String(localized: "Video")
+        case .code: return String(localized: "Code")
         }
     }
 
@@ -698,13 +708,13 @@ enum FileCategory: String, CaseIterable, Identifiable {
     /// The name shown for the category.
     var title: String {
         switch self {
-        case .images: return "Images"
-        case .documents: return "Documents"
-        case .archives: return "Archives"
-        case .audio: return "Audio"
-        case .video: return "Video"
-        case .code: return "Code"
-        case .other: return "Other"
+        case .images: return String(localized: "Images")
+        case .documents: return String(localized: "Documents")
+        case .archives: return String(localized: "Archives")
+        case .audio: return String(localized: "Audio")
+        case .video: return String(localized: "Video")
+        case .code: return String(localized: "Code")
+        case .other: return String(localized: "Other")
         }
     }
 

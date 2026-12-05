@@ -160,6 +160,21 @@ pub fn restore_from_trash(trash_path: &Path, original_path: &Path) -> std::io::R
     Ok(())
 }
 
+/// Puts a file that was put back in the Trash.
+///
+/// This is the redo of a move that was put back. The file goes to the
+/// Trash of the volume it belongs to, and it keeps its name there.
+///
+/// The place the file was at has to be free: a file that is moved over
+/// another one would lose that file.
+pub fn move_back_to_trash(path: &Path, home: Option<&Path>) -> std::io::Result<PathBuf> {
+    if !path.exists() {
+        return Err(std::io::Error::other("the file is not there"));
+    }
+
+    move_to_trash(path, home)
+}
+
 /// The id of the user, which names the Trash of a volume.
 fn user_id() -> u32 {
     unsafe { libc::getuid() }
@@ -268,6 +283,36 @@ mod tests {
         assert!(result.is_err(), "the file was put over another one");
         assert!(moved.exists(), "the file was taken out of the Trash");
         assert_eq!(std::fs::read(&file).unwrap(), b"new");
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_file_put_back_can_go_to_the_trash_again() {
+        let home = temp_dir("redo");
+        let file = home.join("a.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let moved = move_to_trash(&file, Some(&home)).unwrap();
+        restore_from_trash(&moved, &file).unwrap();
+
+        let moved_again = move_back_to_trash(&file, Some(&home)).unwrap();
+
+        assert!(moved_again.exists(), "the file is not in the Trash again");
+        assert!(!file.exists(), "the file is still where it was");
+        assert_eq!(std::fs::read(&moved_again).unwrap(), b"hello");
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_file_that_is_not_there_cannot_go_to_the_trash() {
+        let home = temp_dir("redo-gone");
+        let file = home.join("a.txt");
+
+        let result = move_back_to_trash(&file, Some(&home));
+
+        assert!(result.is_err(), "a file that is not there was moved");
 
         let _ = std::fs::remove_dir_all(&home);
     }

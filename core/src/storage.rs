@@ -22,7 +22,7 @@ use crate::volume::VolumeIdentity;
 ///
 /// A store written by a different version is rejected rather than read,
 /// because a row that means something else is worse than no row.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// A row of a duplicate group.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,6 +35,12 @@ pub struct StoredMember {
     pub size: u64,
     /// The modification time.
     pub mtime: i64,
+    /// The nanosecond part of the modification time.
+    pub mtime_ns: i64,
+    /// The status change time.
+    pub ctime: i64,
+    /// The nanosecond part of the status change time.
+    pub ctime_ns: i64,
     /// The inode.
     pub ino: u64,
     /// The device.
@@ -194,7 +200,10 @@ impl Store {
                 hard_link    INTEGER NOT NULL,
                 verification TEXT    NOT NULL,
                 keeper       INTEGER NOT NULL DEFAULT 0,
-                keeper_manual INTEGER NOT NULL DEFAULT 0
+                keeper_manual INTEGER NOT NULL DEFAULT 0,
+                mtime_ns     INTEGER NOT NULL DEFAULT 0,
+                ctime        INTEGER NOT NULL DEFAULT 0,
+                ctime_ns     INTEGER NOT NULL DEFAULT 0
              );
              CREATE INDEX IF NOT EXISTS members_group ON members(group_id);
              CREATE INDEX IF NOT EXISTS members_path  ON members(path);
@@ -333,11 +342,42 @@ impl Store {
                     [],
                 )?;
             }
+            // Version 3 kept only the seconds of the timestamps of a
+            // file. The nanoseconds and the status change time are
+            // needed to tell a file that was replaced from one that was
+            // not, and they are added here.
+            //
+            // The results of the last scan are thrown away: the times
+            // that are in the old rows are the seconds of a file that
+            // may have changed since, and a check against a half-known
+            // time is a check that cannot be trusted.
+            3 => {
+                self.connection.execute("DELETE FROM members", [])?;
+                self.connection.execute("DELETE FROM groups", [])?;
+            }
             _ => {
                 return Err(rusqlite::Error::InvalidParameterName(
                     format!("store schema {from} cannot be brought up to date"),
                 ));
             }
+        }
+
+        // Every store that is older than version 4 gets the columns of
+        // the timestamps, and its results are thrown away. The times of
+        // an old row are the seconds of a file that may have changed
+        // since, and a check against a half-known time is a check that
+        // cannot be trusted.
+        if from < 4 {
+            for column in ["mtime_ns", "ctime", "ctime_ns"] {
+                if !self.has_column("members", column)? {
+                    self.connection.execute(
+                        &format!("ALTER TABLE members ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"),
+                        [],
+                    )?;
+                }
+            }
+            self.connection.execute("DELETE FROM members", [])?;
+            self.connection.execute("DELETE FROM groups", [])?;
         }
 
         self.connection.execute(
@@ -376,79 +416,48 @@ impl Store {
     ///
     /// The write is one transaction: a crash halfway through leaves the
     /// previous results, not half of the new ones.
-    pub fn store_groups(&mut self, groups: &[DuplicateGroup]) -> rusqlite::Result<()> {
-        let transaction = self.connection.transaction()?;
+    pub fn store_groups(&self, groups: &[DuplicateGroup]) -> rusqlite::Result<()> {
+        let mut writer = self.group_writer()?;
+
+        for group in groups {
+            writer.write(group)?;
+        }
+
+        writer.commit()
+    }
+
+    /// Starts writing groups one at a time.
+    ///
+    /// The groups of a scan of a whole drive are hundreds of thousands
+    /// of them, and they are written down as they are found. The whole
+    /// set is not held in the memory of the process while it is
+    /// written.
+    ///
+    /// The write is one transaction: a crash halfway through leaves the
+    /// previous results, not half of the new ones.
+    pub fn group_writer(&self) -> rusqlite::Result<GroupWriter<'_>> {
+        let transaction = self.connection.unchecked_transaction()?;
 
         transaction.execute("DELETE FROM members", [])?;
         transaction.execute("DELETE FROM groups", [])?;
 
-        {
-            let mut insert_group = transaction.prepare(
-                "INSERT INTO groups(id, size, hash, identical_metadata, keeper_path,
-                                    first_path, copies)
-                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)",
-            )?;
-            let mut insert_member = transaction.prepare(
-                "INSERT INTO members(group_id, path, volume, size, mtime, ino, dev, nlink,
-                                     hard_link, verification, keeper)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)",
-            )?;
+        let insert_group = self.connection.prepare_cached(
+            "INSERT INTO groups(id, size, hash, identical_metadata, keeper_path,
+                                first_path, copies)
+             VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)",
+        )?;
 
-            for group in groups {
-                // The path of the first copy of the group and the number
-                // of the copies are written down here, and not worked
-                // out by every query that needs them.
-                //
-                // The first copy is the smallest path of the group, and
-                // the smallest path is the copy in the folder that comes
-                // first in the alphabet. It is the same copy the name
-                // order uses, so that the two orders agree.
-                //
-                // The copies are the different files of the group. Two
-                // names for the same file are one copy, and a hard link
-                // is the same file on two names.
-                let first_path = group
-                    .members
-                    .iter()
-                    .map(|member| path_to_text(&member.path))
-                    .min()
-                    .unwrap_or_default();
+        let insert_member = self.connection.prepare_cached(
+            "INSERT INTO members(group_id, path, volume, size, mtime, ino, dev, nlink,
+                                 hard_link, verification, keeper, mtime_ns, ctime, ctime_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12, ?13)",
+        )?;
 
-                let mut identities: Vec<(u64, u64)> = group
-                    .members
-                    .iter()
-                    .map(|member| (member.meta.ino, member.meta.dev))
-                    .collect();
-                identities.sort_unstable();
-                identities.dedup();
-
-                insert_group.execute(params![
-                    group.id as i64,
-                    group.size as i64,
-                    group.hash.hex(),
-                    matches!(group.kind, crate::duplicate::GroupKind::Identical) as i64,
-                    first_path,
-                    identities.len() as i64,
-                ])?;
-
-                for member in &group.members {
-                    insert_member.execute(params![
-                        group.id as i64,
-                        path_to_text(&member.path),
-                        member.volume as i64,
-                        member.meta.size as i64,
-                        member.meta.mtime,
-                        member.meta.ino as i64,
-                        member.meta.dev as i64,
-                        member.meta.nlink as i64,
-                        member.hard_link as i64,
-                        format!("{:?}", member.verification),
-                    ])?;
-                }
-            }
-        }
-
-        transaction.commit()
+        Ok(GroupWriter {
+            transaction,
+            insert_group,
+            insert_member,
+        })
     }
 
     /// Reads a page of groups.
@@ -603,7 +612,7 @@ impl Store {
                                               AND lower(x.path) NOT LIKE '%.%')))))
              SELECT r.id, r.size, r.hash, r.identical_metadata, r.keeper_path,
                     m.path, m.volume, m.size, m.mtime, m.ino, m.dev, m.nlink,
-                    m.hard_link, m.verification, m.keeper
+                    m.hard_link, m.verification, m.keeper, m.mtime_ns, m.ctime, m.ctime_ns
              FROM ranked r
              JOIN members m ON m.group_id = r.id
              WHERE r.rn > ?5 AND r.rn <= ?5 + ?6
@@ -640,6 +649,9 @@ impl Store {
                     row.get::<_, i64>(12)?,
                     row.get::<_, String>(13)?,
                     row.get::<_, i64>(14)?,
+                    row.get::<_, i64>(15)?,
+                    row.get::<_, i64>(16)?,
+                    row.get::<_, i64>(17)?,
                 ))
             },
         )?;
@@ -662,6 +674,9 @@ impl Store {
                 hard_link,
                 verification,
                 keeper,
+                mtime_ns,
+                ctime,
+                ctime_ns,
             ) = row?;
 
             let member = StoredMember {
@@ -669,6 +684,9 @@ impl Store {
                 volume: volume as u32,
                 size: member_size as u64,
                 mtime,
+                mtime_ns,
+                ctime,
+                ctime_ns,
                 ino: ino as u64,
                 dev: dev as u64,
                 nlink: nlink as u64,
@@ -1013,7 +1031,7 @@ impl Store {
     ) -> rusqlite::Result<Vec<StoredGroup>> {
         let sql = "SELECT g.id, g.size, g.hash, g.identical_metadata, g.keeper_path,
                     m.path, m.volume, m.size, m.mtime, m.ino, m.dev, m.nlink,
-                    m.hard_link, m.verification, m.keeper
+                    m.hard_link, m.verification, m.keeper, m.mtime_ns, m.ctime, m.ctime_ns
              FROM groups g
              JOIN members m ON m.group_id = g.id
              WHERE g.id IN (SELECT value FROM json_each(?1))
@@ -1048,6 +1066,9 @@ impl Store {
                 row.get::<_, i64>(12)?,
                 row.get::<_, String>(13)?,
                 row.get::<_, i64>(14)?,
+                row.get::<_, i64>(15)?,
+                row.get::<_, i64>(16)?,
+                row.get::<_, i64>(17)?,
             ))
         })?;
 
@@ -1071,6 +1092,9 @@ impl Store {
                 hard_link,
                 verification,
                 keeper,
+                mtime_ns,
+                ctime,
+                ctime_ns,
             ) = row?;
 
             let member = StoredMember {
@@ -1078,6 +1102,9 @@ impl Store {
                 volume: volume as u32,
                 size: member_size as u64,
                 mtime,
+                mtime_ns,
+                ctime,
+                ctime_ns,
                 ino: ino as u64,
                 dev: dev as u64,
                 nlink: nlink as u64,
@@ -1320,7 +1347,8 @@ impl Store {
     /// The members of a group.
     fn members_of(&self, group: u64) -> rusqlite::Result<Vec<StoredMember>> {
         let mut statement = self.connection.prepare(
-            "SELECT path, volume, size, mtime, ino, dev, nlink, hard_link, verification, keeper
+            "SELECT path, volume, size, mtime, ino, dev, nlink, hard_link, verification, keeper,
+                    mtime_ns, ctime, ctime_ns
              FROM members WHERE group_id = ?1 ORDER BY path",
         )?;
 
@@ -1336,6 +1364,9 @@ impl Store {
                 hard_link: row.get::<_, i64>(7)? != 0,
                 verification: row.get::<_, String>(8)?,
                 keeper: row.get::<_, i64>(9)? != 0,
+                mtime_ns: row.get::<_, i64>(10)?,
+                ctime: row.get::<_, i64>(11)?,
+                ctime_ns: row.get::<_, i64>(12)?,
             })
         })?;
 
@@ -1344,6 +1375,55 @@ impl Store {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    /// The metadata the scan saw of one file.
+    ///
+    /// The metadata is what the scan found, and not what the file looks
+    /// like now. The check before a move compares the file with it, and a
+    /// file that was changed since the scan is caught by that
+    /// comparison.
+    pub fn member_meta(&self, path: &Path) -> Option<crate::metadata::FileMeta> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT volume, size, mtime, mtime_ns, ctime, ctime_ns, ino, dev, nlink
+                 FROM members WHERE path = ?1 LIMIT 1",
+            )
+            .ok()?;
+
+        let row = statement
+            .query_row(params![path_to_text(path)], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, i64>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                    row.get::<_, i64>(7)?,
+                    row.get::<_, i64>(8)?,
+                ))
+            })
+            .ok()?;
+
+        Some(crate::metadata::FileMeta {
+            dev: row.7 as u64,
+            ino: row.6 as u64,
+            size: row.1 as u64,
+            nlink: row.8 as u64,
+            blocks: 0,
+            mode: 0,
+            flags: 0,
+            uid: 0,
+            gid: 0,
+            mtime: row.2,
+            mtime_ns: row.3,
+            ctime: row.4,
+            ctime_ns: row.5,
+            birthtime: None,
+        })
     }
 
     /// The keeper of each group.
@@ -1361,6 +1441,87 @@ impl Store {
             out.push((group, text_to_path(&path)));
         }
         Ok(out)
+    }
+}
+
+/// Writes the groups of a scan into the store, one at a time.
+///
+/// The groups are written as they are found. A scan of a whole drive
+/// finds hundreds of thousands of them, and holding all of them in the
+/// memory of the process while they are written costs more than the
+/// walk of the disk did.
+///
+/// The write is one transaction: a crash halfway through leaves the
+/// previous results, not half of the new ones.
+pub struct GroupWriter<'a> {
+    transaction: rusqlite::Transaction<'a>,
+    insert_group: rusqlite::CachedStatement<'a>,
+    insert_member: rusqlite::CachedStatement<'a>,
+}
+
+impl<'a> GroupWriter<'a> {
+    /// Writes one group.
+    pub fn write(&mut self, group: &DuplicateGroup) -> rusqlite::Result<()> {
+        // The path of the first copy of the group and the number of the
+        // copies are written down here, and not worked out by every
+        // query that needs them.
+        //
+        // The first copy is the smallest path of the group, and the
+        // smallest path is the copy in the folder that comes first in
+        // the alphabet. It is the same copy the name order uses, so
+        // that the two orders agree.
+        //
+        // The copies are the different files of the group. Two names
+        // for the same file are one copy, and a hard link is the same
+        // file on two names.
+        let first_path = group
+            .members
+            .iter()
+            .map(|member| path_to_text(&member.path))
+            .min()
+            .unwrap_or_default();
+
+        let mut identities: Vec<(u64, u64)> = group
+            .members
+            .iter()
+            .map(|member| (member.meta.ino, member.meta.dev))
+            .collect();
+        identities.sort_unstable();
+        identities.dedup();
+
+        self.insert_group.execute(params![
+            group.id as i64,
+            group.size as i64,
+            group.hash.hex(),
+            matches!(group.kind, crate::duplicate::GroupKind::Identical) as i64,
+            first_path,
+            identities.len() as i64,
+        ])?;
+
+        for member in &group.members {
+            self.insert_member.execute(params![
+                group.id as i64,
+                path_to_text(&member.path),
+                member.volume as i64,
+                member.meta.size as i64,
+                member.meta.mtime,
+                member.meta.ino as i64,
+                member.meta.dev as i64,
+                member.meta.nlink as i64,
+                member.hard_link as i64,
+                format!("{:?}", member.verification),
+                member.meta.mtime_ns,
+                member.meta.ctime,
+                member.meta.ctime_ns,
+            ])?;
+        }
+
+        Ok(())
+    }
+
+    /// Finishes the write.
+    pub fn commit(self) -> rusqlite::Result<()> {
+        self.transaction.commit()
     }
 }
 
@@ -1833,12 +1994,31 @@ impl Store {
     /// The state is the one of a move that was undone, and the failure
     /// says so. The row stays in the log: the user can see that the
     /// file was moved and that it was put back.
+    ///
+    /// The place the file went to is kept, so that the move can be done
+    /// again. The redo puts the file back in the Trash, and it needs to
+    /// know where the file was.
     pub fn record_restored(&self, id: i64) -> rusqlite::Result<()> {
         self.connection.execute(
             "UPDATE operations
-             SET state = ?2, failure = ?3, trash_path = NULL, finished_at = ?4
+             SET state = ?2, failure = ?3, finished_at = ?4
              WHERE id = ?1",
             params![id, STATE_RESTORED, "the file was put back", now()],
+        )?;
+        Ok(())
+    }
+
+    /// Records that a file was put back in the Trash.
+    ///
+    /// This is the redo of a move that was put back. The state is the
+    /// one of a move that is done, and the place the file went to is
+    /// written down again.
+    pub fn record_redone(&self, id: i64, trash_path: &Path) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "UPDATE operations
+             SET state = ?2, failure = NULL, trash_path = ?3, finished_at = ?4
+             WHERE id = ?1",
+            params![id, STATE_DONE, path_to_text(trash_path), now()],
         )?;
         Ok(())
     }
@@ -2263,6 +2443,49 @@ mod tests {
             hard_link: false,
             same_metadata: false,
         }
+    }
+
+    #[test]
+    fn the_store_keeps_the_times_of_the_scan() {
+        // The check before a move compares the file with what the scan
+        // saw. The store holds the times of the scan, because the scan's
+        // groups are not kept in the memory of the process any more.
+        //
+        // A store that lost the nanoseconds would compare a file with a
+        // half-known time, and a file that was replaced in between two
+        // scans would go unnoticed.
+        let dir = temp_dir("times");
+        let a = dir.join("a");
+        std::fs::write(&a, b"hello").unwrap();
+
+        let group = DuplicateGroup {
+            id: 1,
+            members: vec![member(&a, 0)],
+            size: 5,
+            hash: ContentHash([7; 32]),
+            kind: GroupKind::Identical,
+            suggested_keeper: None,
+        };
+
+        let mut store = open_in_memory().unwrap();
+        store.store_groups(&[group]).unwrap();
+
+        let meta = store.member_meta(&a).expect("the file is in the store");
+
+        let on_disk = FileMeta::read(&std::fs::metadata(&a).unwrap());
+
+        assert_eq!(meta.size, on_disk.size);
+        assert_eq!(meta.mtime, on_disk.mtime);
+        assert_eq!(meta.mtime_ns, on_disk.mtime_ns);
+        assert_eq!(meta.ctime, on_disk.ctime);
+        assert_eq!(meta.ctime_ns, on_disk.ctime_ns);
+        assert_eq!(meta.ino, on_disk.ino);
+        assert_eq!(meta.dev, on_disk.dev);
+
+        // A file that was not scanned is not in the store.
+        assert!(store.member_meta(&dir.join("nothing")).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -3799,6 +4022,93 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(version, SCHEMA_VERSION.to_string());
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A store of the third version is brought up to date.
+    ///
+    /// The third version kept only the seconds of the timestamps of a
+    /// file. The nanoseconds and the status change time are needed to
+    /// tell a file that was replaced from one that was not, and they are
+    /// added here.
+    ///
+    /// The results of the old scan are thrown away: the times that are
+    /// in the old rows are the seconds of a file that may have changed
+    /// since, and a check against a half-known time cannot be trusted.
+    #[test]
+    fn a_store_of_the_third_version_is_brought_up_to_date() {
+        let dir = temp_dir("migrate3");
+        let path = dir.join("store.db");
+
+        {
+            let store = open(&path).unwrap();
+            store
+                .connection
+                .execute(
+                    "UPDATE meta SET value = '3' WHERE key = 'schema_version'",
+                    [],
+                )
+                .unwrap();
+
+            // The columns of the fourth version are taken away, so that
+            // the store looks the way it looked in the third.
+            for column in ["mtime_ns", "ctime", "ctime_ns"] {
+                store
+                    .connection
+                    .execute(&format!("ALTER TABLE members DROP COLUMN {column}"), [])
+                    .unwrap();
+            }
+
+            // A row of the third version.
+            store
+                .connection
+                .execute(
+                    "INSERT INTO groups(id, size, hash, identical_metadata, first_path, copies)
+                     VALUES (1, 5, 'x', 1, '/a', 1)",
+                    [],
+                )
+                .unwrap();
+            store
+                .connection
+                .execute(
+                    "INSERT INTO members(group_id, path, volume, size, mtime, ino, dev, nlink,
+                                         hard_link, verification, keeper)
+                     VALUES (1, '/a', 0, 5, 100, 7, 8, 1, 0, 'Verified', 0)",
+                    [],
+                )
+                .unwrap();
+        }
+
+        {
+            let store = open(&path).unwrap();
+
+            let version: String = store
+                .connection
+                .query_row(
+                    "SELECT value FROM meta WHERE key = 'schema_version'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(version, SCHEMA_VERSION.to_string());
+
+            // The columns are there.
+            for column in ["mtime_ns", "ctime", "ctime_ns"] {
+                assert!(
+                    store.has_column("members", column).unwrap(),
+                    "the column {column} is missing"
+                );
+            }
+
+            // The results of the old scan are gone, and the next scan
+            // makes them again.
+            let count: u64 = store
+                .connection
+                .query_row("SELECT COUNT(*) FROM members", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(count, 0);
         }
 
         let _ = std::fs::remove_dir_all(&dir);

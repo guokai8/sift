@@ -12,7 +12,7 @@ struct GroupListView: View {
         VStack(spacing: 0) {
             // The filter bar.
             FilterBar {
-                SearchField(text: $searchText, placeholder: "Filter by name")
+                SearchField(text: $searchText, placeholder: String(localized: "Filter by name"))
                     .frame(maxWidth: 220)
                     .onSubmit { Task { await applyFilter() } }
 

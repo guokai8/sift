@@ -41,6 +41,14 @@ final class AppModel: ObservableObject {
     /// Whether a scan is running.
     @Published var isScanning = false
 
+    /// The folders that the running scan never enters, on top of the
+    /// ones the user has excluded in the settings.
+    ///
+    /// They are put here by the cleanup in the rules file, and they are
+    /// for that one scan only. The settings of the app stay what the
+    /// user chose there.
+    var scanExcludedFolders: [URL] = []
+
     /// The progress of the running scan.
     @Published var scanProgress = ScanProgress()
 
@@ -267,6 +275,14 @@ final class AppModel: ObservableObject {
     /// that is still waiting to be cleaned up.
     @Published var unfinishedOperations: [CleanupOperation] = []
 
+    /// The moves that were put back, in the order they were put back.
+    ///
+    /// The stack is here and not in the log: the log holds every move
+    /// that ever happened, and the redo is about the moves of this
+    /// sitting. The stack is short, and it is emptied when a new move
+    /// is made.
+    @Published var redoneOperations: [Int64] = []
+
     /// Whether the preview panel is showing.
     ///
     /// The panel is remembered: a window that the user has closed the
@@ -326,6 +342,20 @@ final class AppModel: ObservableObject {
     /// is a change of the preferences and would apply them again.
     @Published private(set) var rememberedCleanupIdentities: [String] = []
 
+    /// The rules that say what a cleanup should do.
+    ///
+    /// The rules are read from a file of their own, so that a person
+    /// can write them down once and use them again. There are no rules
+    /// when the file is not there, and the app works the way it always
+    /// did then.
+    @Published var rules: CleanupRules?
+
+    /// The problem with the rules file, when there is one.
+    ///
+    /// The problem is shown to the user, because a file that cannot be
+    /// read is a file the user wrote and expects to be used.
+    @Published var rulesProblem: String?
+
     /// Reads the identities of the volumes that may be cleaned.
     ///
     /// They are written on their own, and not as part of the
@@ -384,7 +414,7 @@ final class AppModel: ObservableObject {
     @Published var scheduleMessage: String?
 
     /// The bridge to the Rust core.
-    private let core = Core()
+    let core = Core()
 
     /// The Quick Look panel.
     let quickLook = QuickLookController()
@@ -524,6 +554,108 @@ final class AppModel: ObservableObject {
         await restoreRememberedPermissions()
         await reloadResults()
         await reloadUnfinished()
+        loadRules()
+    }
+
+    // MARK: - The rules
+
+    /// Reads the rules out of their file.
+    ///
+    /// A file that is not there is not a problem: there are no rules
+    /// then, and the app works the way it always did. A file that is
+    /// there and cannot be read is a problem, and the user is told.
+    func loadRules() {
+        let (rules, problem) = CleanupRules.load()
+        self.rules = rules
+        self.rulesProblem = problem
+    }
+
+    /// Writes the rules to their file.
+    ///
+    /// The rules are written by the app when the user saves them in the
+    /// settings, and by hand when the user writes them in a text
+    /// editor. The app does not overwrite the file when it reads it, so
+    /// that a file the user wrote by hand is not lost.
+    func saveRules() {
+        guard let rules else { return }
+
+        do {
+            try rules.save()
+            rulesProblem = nil
+        } catch {
+            rulesProblem = "The rules could not be written: \(error.localizedDescription)"
+        }
+    }
+
+    /// The folders of a recipe that can be run again.
+    ///
+    /// A recipe without a folder is not a recipe, and there is nothing
+    /// to run then.
+    var recipeFolders: [URL] {
+        guard let recipe = rules?.recipe else { return [] }
+        return recipe.paths.map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Whether there is a recipe that can be run again.
+    var hasRecipe: Bool {
+        !recipeFolders.isEmpty
+    }
+
+    /// Runs the recipe of the rules file again.
+    ///
+    /// The folders of the recipe are scanned, the copies are picked
+    /// with the rule of the recipe, and the files are moved to the
+    /// Trash when the recipe says so.
+    ///
+    /// The recipe that moves the files itself is one the user wrote and
+    /// said yes to. The usual question before a move is asked anyway:
+    /// the recipe says what to clean, and the user says whether now.
+    func runTheRecipe() async {
+        guard let recipe = rules?.recipe else {
+            lastError = "There is no cleanup in the rules file."
+            return
+        }
+
+        let folders = recipeFolders
+        guard !folders.isEmpty else {
+            lastError = "There is no cleanup in the rules file."
+            return
+        }
+
+        // The folders that are never touched are put aside for the scan,
+        // so that nothing in them is read at all. They are not put in
+        // the settings: the recipe is a recipe for this cleanup, and
+        // the settings of the app stay what the user chose there.
+        scanExcludedFolders = (recipe.ignore ?? []).map { URL(fileURLWithPath: $0) }
+        defer { scanExcludedFolders = [] }
+
+        await scanFolders(folders)
+
+        // The rule of the recipe chooses the keeper, and the copies are
+        // picked. The scan has to be over before the copies are picked,
+        // so the wait is here.
+        await waitForTheScanToEnd()
+
+        let rule = rules?.recipeKeeperRule ?? preferences.keeperRule
+        await smartSelect(rule)
+
+        guard recipe.movesFiles == true else {
+            return
+        }
+
+        await moveSelectionToTrash()
+    }
+
+    /// Waits for the scan that is running to end.
+    ///
+    /// The wait is bounded, so that a scan that never ends does not
+    /// hold the app for ever.
+    private func waitForTheScanToEnd() async {
+        let deadline = Date().addingTimeInterval(600)
+
+        while isScanning && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     // MARK: - The keys
@@ -873,7 +1005,7 @@ final class AppModel: ObservableObject {
 
         // The folders the user has excluded are never entered. The core
         // skips them itself, so that nothing of them is even read.
-        let excludedPayload = preferences.excludedFolders.map { $0.path }
+        let excludedPayload = (preferences.excludedFolders + scanExcludedFolders).map { $0.path }
 
         // The kinds the user has chosen. The kinds are the extensions
         // of the groups in the settings, so that "images" reaches the
@@ -2256,8 +2388,19 @@ final class AppModel: ObservableObject {
     /// against the files as they are now and not against what was
     /// remembered from the scan.
     func moveSelectionToTrash() async {
-        guard let plan = await prepareCleanup(), !plan.targets.isEmpty else {
+        guard let plan = await prepareCleanup() else {
             lastError = "There is nothing that can be moved to the Trash."
+            return
+        }
+
+        // The core refuses a file and says why. The reasons are shown
+        // to the user, because a file that is left alone without a word
+        // looks like a file that was moved to the Trash, and it was not.
+        if plan.targets.isEmpty {
+            let sentences = plan.refusalSentences(volumeNames: volumeNames)
+            lastError = sentences.isEmpty
+                ? "There is nothing that can be moved to the Trash."
+                : sentences.joined(separator: "\n\n")
             return
         }
 
@@ -2326,11 +2469,31 @@ final class AppModel: ObservableObject {
 
         currentBatch = ""
         selectedPaths.removeAll()
+
+        // A new move makes the moves that were put back no longer the
+        // last moves, so that the redo does not bring back a move that
+        // the user has already forgotten.
+        if moved > 0 {
+            redoneOperations.removeAll()
+        }
+
         await reloadResults()
         await reloadHistory()
 
+        // The files that were refused are named as well, so that the
+        // user knows what was left alone and why.
+        let sentences = plan.refusalSentences(volumeNames: volumeNames)
+
         if failed > 0 {
-            lastError = "Moved \(moved) file(s) to the Trash. \(failed) could not be moved."
+            let moved_text = moved == 1
+                ? "Moved 1 file to the Trash."
+                : "Moved \(moved) files to the Trash."
+            let failed_text = failed == 1
+                ? "1 file could not be moved."
+                : "\(failed) files could not be moved."
+            lastError = ([moved_text, failed_text] + sentences).joined(separator: "\n\n")
+        } else if !sentences.isEmpty {
+            lastError = sentences.joined(separator: "\n\n")
         }
     }
 
@@ -2433,6 +2596,33 @@ final class AppModel: ObservableObject {
                 "id": Int(operation.id),
             ])
 
+            // The move can be done again, so it goes on the stack of
+            // the moves that can be redone.
+            redoneOperations.append(operation.id)
+
+            await reloadHistory()
+            await reloadResults()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Puts a file that was put back in the Trash again.
+    ///
+    /// This is the redo of a move that was undone. The core does the
+    /// move, because the core knows where the file was and where it
+    /// goes.
+    func moveBackToTrash(_ operation: CleanupOperation) async {
+        do {
+            _ = try await core.call([
+                "command": "redo_cleanup",
+                "id": Int(operation.id),
+            ])
+
+            // The move is done again, so it is not a move that can be
+            // redone any more.
+            redoneOperations.removeAll { $0 == operation.id }
+
             await reloadHistory()
             await reloadResults()
         } catch {
@@ -2449,6 +2639,17 @@ final class AppModel: ObservableObject {
         history.first { $0.state == "done" && $0.trashPath != nil }
     }
 
+    /// The last move that was put back, and can be done again.
+    ///
+    /// It is the newest move of the stack of the moves that were put
+    /// back. The stack is in the app and not in the log: the log holds
+    /// every move that ever happened, and the redo is about the moves
+    /// of this sitting.
+    var lastRedoneOperation: CleanupOperation? {
+        guard let id = redoneOperations.last else { return nil }
+        return history.first { $0.id == id }
+    }
+
     /// Puts the last move back.
     func undoTheLastMove() async {
         guard let operation = lastMovedOperation else {
@@ -2457,6 +2658,16 @@ final class AppModel: ObservableObject {
         }
 
         await restoreFromTrash(operation)
+    }
+
+    /// Does the last move that was put back again.
+    func redoTheLastMove() async {
+        guard let operation = lastRedoneOperation else {
+            lastError = "There is nothing to redo."
+            return
+        }
+
+        await moveBackToTrash(operation)
     }
 
     // MARK: - Similar pictures
@@ -2699,7 +2910,7 @@ struct CleanupPlan: Sendable {
     /// The files that can be moved to the Trash.
     var targets: [CleanupTarget]
     /// The files that cannot, with the reason.
-    var refusals: [(target: CleanupTarget, reason: String)]
+    var refusals: [CleanupRefusal]
     /// The keeper of each group the plan touches.
     var keepers: [(group: UInt64, path: String, volume: UInt32)]
 
@@ -2720,20 +2931,21 @@ struct CleanupPlan: Sendable {
             )
         }
 
-        let refusals = (dictionary["refusals"] as? [[String: Any]] ?? []).compactMap { entry -> (CleanupTarget, String)? in
+        let refusals = (dictionary["refusals"] as? [[String: Any]] ?? []).compactMap { entry -> CleanupRefusal? in
             guard let target = entry["target"] as? [String: Any],
                   let path = target["path"] as? String,
                   let reason = entry["reason"] as? String
             else { return nil }
-            return (
-                CleanupTarget(
+            return CleanupRefusal(
+                target: CleanupTarget(
                     path: path,
                     group: (target["group"] as? NSNumber)?.uint64Value ?? 0,
                     volume: (target["volume"] as? NSNumber)?.uint32Value ?? 0,
                     size: (target["size"] as? NSNumber)?.uint64Value ?? 0,
                     operationId: (target["operation_id"] as? NSNumber)?.int64Value
                 ),
-                reason
+                reason: reason,
+                code: entry["code"] as? String ?? ""
             )
         }
 
@@ -2748,6 +2960,109 @@ struct CleanupPlan: Sendable {
 
         return CleanupPlan(targets: targets, refusals: refusals, keepers: keepers)
     }
+
+    /// The reasons the files were refused, in the words of the user.
+    ///
+    /// The core refuses a file and says why. The reason comes back as
+    /// the number of the drive, and the app knows the name of every
+    /// drive, so the name is put into the sentence here.
+    ///
+    /// The refusals are grouped by the reason, so that a drive that is
+    /// not allowed is one sentence and not one sentence per file.
+    func refusalSentences(volumeNames: [UInt32: String]) -> [String] {
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        var drives: [String: [UInt32]] = [:]
+
+        for refusal in refusals {
+            let code = refusal.code
+            if counts[code] == nil {
+                order.append(code)
+                drives[code] = []
+            }
+            counts[code, default: 0] += 1
+            if !drives[code, default: []].contains(refusal.target.volume) {
+                drives[code]?.append(refusal.target.volume)
+            }
+        }
+
+        return order.map { code in
+            let count = counts[code] ?? 0
+            let drive = drives[code]?
+                .sorted()
+                .compactMap { volumeNames[$0] }
+                .first ?? "the drive"
+
+            switch code {
+            case "not_authorised":
+                return count == 1
+                    ? "\(drive) has not been allowed for cleanup. Allow it in the sidebar, under Cleanup permission."
+                    : "\(count) files are on \(drive), which has not been allowed for cleanup. Allow it in the sidebar, under Cleanup permission."
+            case "read_only":
+                return count == 1
+                    ? "1 file is on a drive that is read-only."
+                    : "\(count) files are on a drive that is read-only."
+            case "offline":
+                return count == 1
+                    ? "1 file is on a drive that is not available."
+                    : "\(count) files are on a drive that is not available."
+            case "protected":
+                return count == 1
+                    ? "1 file is in a protected place, such as an application or a system folder."
+                    : "\(count) files are in protected places, such as applications or system folders."
+            case "keeper_offline":
+                return count == 1
+                    ? "1 file was left alone because the copy that is kept of its group is not available."
+                    : "\(count) files were left alone because the copy that is kept of their group is not available."
+            case "no_keeper":
+                return count == 1
+                    ? "1 file was left alone because its group has no copy left to keep."
+                    : "\(count) files were left alone because their groups have no copy left to keep."
+            case "hard_link":
+                return count == 1
+                    ? "1 file was left alone because it is the same file as the copy that is kept."
+                    : "\(count) files were left alone because they are the same file as the copy that is kept."
+            case "cloud_placeholder":
+                return count == 1
+                    ? "1 file was left alone because it is in the cloud and would have to be downloaded."
+                    : "\(count) files were left alone because they are in the cloud and would have to be downloaded."
+            case "content_differs":
+                return count == 1
+                    ? "1 file was left alone because its content is no longer the same as the copy that is kept."
+                    : "\(count) files were left alone because their content is no longer the same as the copy that is kept."
+            case "changed":
+                return count == 1
+                    ? "1 file was left alone because it changed since the scan."
+                    : "\(count) files were left alone because they changed since the scan."
+            case "missing":
+                return count == 1
+                    ? "1 file was left alone because it is no longer there."
+                    : "\(count) files were left alone because they are no longer there."
+            case "not_regular_file":
+                return count == 1
+                    ? "1 file was left alone because it is not a regular file."
+                    : "\(count) files were left alone because they are not regular files."
+            case "unreadable":
+                return count == 1
+                    ? "1 file was left alone because it could not be read."
+                    : "\(count) files were left alone because they could not be read."
+            default:
+                return count == 1
+                    ? "1 file was left alone."
+                    : "\(count) files were left alone."
+            }
+        }
+    }
+}
+
+/// A file the plan refused to move, with the reason.
+struct CleanupRefusal: Sendable {
+    /// The file that was refused.
+    var target: CleanupTarget
+    /// The reason, in the core's own words.
+    var reason: String
+    /// The kind of the reason, in the core's own word.
+    var code: String
 }
 
 /// A file that the plan will move to the Trash.

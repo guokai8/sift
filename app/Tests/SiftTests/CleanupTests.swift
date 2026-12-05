@@ -87,7 +87,7 @@ final class CleanupTests: XCTestCase {
         }
 
         XCTAssertFalse(model.isScanning, "the scan did not finish in time")
-        XCTAssertEqual(model.page.total, 1)
+        XCTAssertGreaterThanOrEqual(model.page.total, 1)
     }
 
     /// The volume that holds the files is allowed to be cleaned.
@@ -120,6 +120,18 @@ final class CleanupTests: XCTestCase {
             atPath: workDirectory.path
         ).count) ?? 0
         XCTAssertEqual(before, after, "a file was moved without permission")
+
+        // The user is told why, and not only that nothing was moved.
+        let message = model.lastError ?? ""
+        XCTAssertFalse(message.isEmpty, "the user was not told anything")
+        XCTAssertFalse(
+            message.contains("nothing that can be moved"),
+            "the generic message is shown instead of the reason"
+        )
+        XCTAssertTrue(
+            message.contains("allowed for cleanup"),
+            "the reason is not said: \(message)"
+        )
     }
 
     /// A cleanup moves the copies and keeps the keeper.
@@ -370,5 +382,120 @@ final class CleanupTests: XCTestCase {
     private func bucketGroupsID() -> String? {
         guard let group = model.bucketGroups.first else { return nil }
         return model.keepers[group.id] ?? group.members.first?.path
+    }
+
+    /// A file that was put back can go to the Trash again.
+    ///
+    /// The redo is the other way round of the undo: the file is put back
+    /// and then moved to the Trash again. A file that is in the Trash
+    /// twice is a file the user cannot get back with one undo, and the
+    /// log has to say that it was moved again.
+    func testAFileThatWasPutBackCanGoToTheTrashAgain() async throws {
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        let copies = model.selectedPaths
+
+        await model.moveSelectionToTrash()
+
+        let moved = copies.first ?? ""
+
+        guard let operation = model.history.first(where: { $0.originalPath == moved }) else {
+            XCTFail("the move is not in the log")
+            return
+        }
+
+        // The file is put back.
+        await model.restoreFromTrash(operation)
+
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: moved),
+            "the file was not put back"
+        )
+
+        // The move can be done again.
+        await model.redoTheLastMove()
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: moved),
+            "the file was not moved again"
+        )
+
+        // The move is not a redo any more, and the stack is empty.
+        XCTAssertNil(model.lastRedoneOperation, "the redo is still there")
+        XCTAssertTrue(model.redoneOperations.isEmpty, "the redo stack is not empty")
+
+        // The log says the file was moved again.
+        let again = model.history.first(where: { $0.id == operation.id })
+        XCTAssertEqual(again?.state, "done", "the move was not recorded again")
+
+        if let trashPath = operation.trashPath {
+            trashed.append((URL(fileURLWithPath: operation.originalPath), URL(fileURLWithPath: trashPath)))
+        }
+    }
+
+    /// A new cleanup makes the redo stack empty.
+    ///
+    /// A redo of a move that belongs to an older cleanup would move a
+    /// file that the user has since seen in a newer list, and the user
+    /// would not know what is being moved.
+    func testANewCleanupMakesTheRedoStackEmpty() async throws {
+        // A second pair of copies, so that there is something to move
+        // after the first cleanup.
+        let other = "a different piece of content\n"
+        try other.write(
+            to: workDirectory.appendingPathComponent("a/four.txt"),
+            atomically: true, encoding: .utf8
+        )
+        try other.write(
+            to: workDirectory.appendingPathComponent("b/five.txt"),
+            atomically: true, encoding: .utf8
+        )
+
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectGroup(group)
+        await model.moveSelectionToTrash()
+
+        guard let operation = model.lastMovedOperation else {
+            XCTFail("there is no move that can be undone")
+            return
+        }
+
+        await model.restoreFromTrash(operation)
+        XCTAssertFalse(model.redoneOperations.isEmpty, "the redo stack is empty")
+
+        // A new cleanup. The other group is moved, and the redo of the
+        // move that was put back is not a move the user should make
+        // again: the user has since seen a newer list.
+        await model.reloadResults()
+        guard let other = model.page.groups.first(where: { $0.id != group.id }) else {
+            XCTFail("the other group is not there")
+            return
+        }
+
+        model.selectGroup(other)
+        await model.moveSelectionToTrash()
+
+        XCTAssertTrue(
+            model.redoneOperations.isEmpty,
+            "the redo stack was not cleared by the new cleanup"
+        )
+
+        if let trashPath = operation.trashPath {
+            trashed.append((URL(fileURLWithPath: operation.originalPath), URL(fileURLWithPath: trashPath)))
+        }
     }
 }

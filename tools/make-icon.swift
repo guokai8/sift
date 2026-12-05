@@ -3,8 +3,8 @@
 // make-icon.swift -- draws the icon of the app.
 //
 // The icon is drawn with Core Graphics and written out as the PNGs
-// that `iconutil` needs. The icon is a stack of three sheets of paper:
-// the same file, three times over.
+// that `iconutil` needs. The mark is two squares of the same size: the
+// same file, twice over.
 //
 // The shapes are drawn at four times the size they are written at, and
 // then made smaller, so that the edges are smooth and not stepped.
@@ -41,7 +41,7 @@ let bottom = rgb(20, 24, 31)
 let paper = rgb(255, 255, 255)
 
 /// The colour of the accent.
-let accent = rgb(255, 176, 46)
+let accent = rgb(255, 150, 36)
 
 /// The path of the shape macOS uses for an icon.
 ///
@@ -147,84 +147,43 @@ func draw(_ context: CGContext, size: CGFloat) {
     context.strokePath()
     context.restoreGState()
 
-    // The mark: three sheets of paper, one behind the other.
+    // The mark: two squares of the same size, side by side.
     //
-    // The sheets are the same shape and the same size, and they are
-    // moved a little to the left and down every time. What is left of
-    // the sheet behind is a narrow edge, and the three edges make a
-    // stack.
-    let sheetWidth = size * 0.40
-    let sheetHeight = size * 0.50
-    let corner = size * 0.055
-    let step = size * 0.062
+    // The mark is two solid blocks of colour and not a stack of sheets
+    // with thin lines on them. A line is a line of a pixel at the size
+    // of the Dock, and the lines of a stack vanish into a dark blob.
+    // Two blocks of colour stay two blocks of colour at every size, and
+    // the shape says "the same thing twice" without having to be read.
+    //
+    // The square on the left is white and the one on the right is the
+    // accent colour: the one that is left behind is the one that is
+    // kept, and the one that is gone is the one that was found twice.
+    let side = size * 0.32
+    let gap = size * 0.085
+    let corner = size * 0.075
+    let y = size * 0.5 - side / 2
 
-    let sheets: [(offset: CGFloat, opacity: Double)] = [
-        (2, 0.26),
-        (1, 0.48),
-        (0, 1.0),
-    ]
-
-    for (index, sheet) in sheets.enumerated() {
-        let x = size * 0.5 - sheetWidth / 2 - step * CGFloat(sheet.offset)
-        let y = size * 0.5 - sheetHeight / 2 - step * CGFloat(sheet.offset)
-        let rect = CGRect(x: x, y: y, width: sheetWidth, height: sheetHeight)
-
-        // The shadow of the sheet that is in front falls on the one
-        // behind it.
-        if index == sheets.count - 1 {
-            context.saveGState()
-            context.setShadow(
-                offset: CGSize(width: 0, height: -size * 0.012),
-                blur: size * 0.045,
-                color: rgb(0, 0, 0, 0.35)
-            )
-        } else {
-            context.saveGState()
-        }
-
-        context.setFillColor(paper.copy(alpha: sheet.opacity)!)
+    func square(_ rect: CGRect, color: CGColor) {
+        context.saveGState()
+        context.setShadow(
+            offset: CGSize(width: 0, height: -size * 0.012),
+            blur: size * 0.04,
+            color: rgb(0, 0, 0, 0.45)
+        )
+        context.setFillColor(color)
         context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
         context.fillPath()
-
         context.restoreGState()
     }
 
-    // The front sheet is white, and the lines on it are the content of
-    // the file. The last line is the accent colour: it is the line
-    // that was found twice.
-    let frontX = size * 0.5 - sheetWidth / 2
-    let frontY = size * 0.5 - sheetHeight / 2
-    let inset = sheetWidth * 0.16
-    let lineHeight = size * 0.028
-    let gap = size * 0.062
-
-    let lines: [(CGFloat, Double)] = [
-        (0.0, 0.30),
-        (1.0, 0.30),
-        (2.0, 0.30),
-        (3.0, 0.30),
-    ]
-
-    for (line, opacity) in lines {
-        let y = frontY + sheetHeight * 0.62 - gap * CGFloat(line)
-        let width = sheetWidth - inset * 2
-        let rect = CGRect(x: frontX + inset, y: y, width: width, height: lineHeight)
-        context.setFillColor(rgb(60, 70, 90, opacity))
-        context.addPath(CGPath(roundedRect: rect, cornerWidth: lineHeight / 2, cornerHeight: lineHeight / 2, transform: nil))
-        context.fillPath()
-    }
-
-    // The line that was found twice.
-    let accentY = frontY + sheetHeight * 0.62 - gap * 4
-    let accentRect = CGRect(
-        x: frontX + inset,
-        y: accentY,
-        width: (sheetWidth - inset * 2) * 0.62,
-        height: lineHeight
+    square(
+        CGRect(x: size * 0.5 - side - gap / 2, y: y, width: side, height: side),
+        color: paper
     )
-    context.setFillColor(accent)
-    context.addPath(CGPath(roundedRect: accentRect, cornerWidth: lineHeight / 2, cornerHeight: lineHeight / 2, transform: nil))
-    context.fillPath()
+    square(
+        CGRect(x: size * 0.5 + gap / 2, y: y, width: side, height: side),
+        color: accent
+    )
 }
 
 /// Writes the icon out as a set of PNGs.
@@ -274,7 +233,17 @@ func write(directory: URL) {
         ) else { continue }
 
         context.interpolationQuality = .high
+
+        // The picture of the drawing is turned over when it is made,
+        // because the drawing itself is done in the order of the
+        // screen, from the top down, and a picture of it is stored
+        // from the bottom up. The turn keeps the light of the icon in
+        // the top left, where it belongs.
+        context.saveGState()
+        context.translateBy(x: 0, y: CGFloat(pixels))
+        context.scaleBy(x: 1, y: -1)
         context.draw(bigImage, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        context.restoreGState()
 
         guard let image = context.makeImage() else { continue }
 

@@ -293,11 +293,49 @@ pub fn detect_with(
     cancel: Arc<AtomicBool>,
     mode: MatchMode,
 ) -> PipelineResult {
+    let mut groups: Vec<DuplicateGroup> = Vec::new();
+
+    let stats = detect_with_sink(records, limiter, cancel, mode, &mut |group| {
+        groups.push(group)
+    });
+
+    // The groups are put in the order the user expects: the ones that
+    // free the most space come first.
+    groups.sort_by(|a, b| {
+        b.duplicate_data()
+            .cmp(&a.duplicate_data())
+            .then_with(|| a.members[0].path.cmp(&b.members[0].path))
+    });
+
+    PipelineResult {
+        groups,
+        stats,
+        unresolved: Vec::new(),
+    }
+}
+
+/// Runs the duplicate detection pipeline, and hands the groups over as
+/// they are found.
+///
+/// The sink is called once for every group, and the pipeline does not
+/// keep the group after the call. A scan of a whole drive finds
+/// hundreds of thousands of groups, and holding all of them in the
+/// memory of the process costs more than the walk of the disk did.
+///
+/// The groups are in the order they were found, and not in the order
+/// the user sees them: the order the user sees is the order of the
+/// query that reads them.
+pub fn detect_with_sink(
+    records: &[crate::scanner::FileRecord],
+    limiter: &IoLimiter,
+    cancel: Arc<AtomicBool>,
+    mode: MatchMode,
+    sink: &mut dyn FnMut(DuplicateGroup),
+) -> PipelineStats {
     let mut stats = PipelineStats {
         input: records.len() as u64,
         ..Default::default()
     };
-    let mut unresolved = Vec::new();
 
     // Stage 1: group by size. A file of zero bytes is not a duplicate of
     // anything worth cleaning, so empty files are dropped here rather than
@@ -379,14 +417,23 @@ pub fn detect_with(
     // The quick way stops here. The files are put together by their name
     // and their size, and nothing is read. The user judges the list.
     if mode == MatchMode::Quick {
-        return quick_groups(records, &candidates, &hard_linked, &aliases, stats);
+        return quick_groups(records, &candidates, &hard_linked, &aliases, stats, sink);
     }
 
     // The sampled way stops here as well, but it reads a little of every
     // file. The name plays no part in it: a file that was renamed after
     // it was copied is found by this way and not by the quick one.
     if mode == MatchMode::Sampled {
-        return sampled_groups(records, &collapsed, &hard_linked, &aliases, limiter, &cancel, stats);
+        return sampled_groups(
+            records,
+            &collapsed,
+            &hard_linked,
+            &aliases,
+            limiter,
+            &cancel,
+            stats,
+            sink,
+        );
     }
 
     // Stage 3, 4 and 5: the content.
@@ -584,8 +631,8 @@ pub fn detect_with(
             };
         });
 
-    let mut groups: Vec<DuplicateGroup> = Vec::new();
     let mut next_id = 1u64;
+    let mut members_seen = 0u64;
     for (hash, members) in all_groups {
         let group = build_group(
             next_id,
@@ -598,22 +645,18 @@ pub fn detect_with(
             hash,
         );
         next_id += 1;
-        groups.push(group);
+        members_seen += group.members.len() as u64;
+
+        // The group is handed over and is not kept. A scan of a whole
+        // drive finds hundreds of thousands of groups, and holding all
+        // of them in the memory of the process costs more than the walk
+        // of the disk did.
+        sink(group);
     }
 
-    stats.after_compare = groups.iter().map(|g| g.members.len() as u64).sum();
+    stats.after_compare = members_seen;
 
-    groups.sort_by(|a, b| {
-        b.duplicate_data()
-            .cmp(&a.duplicate_data())
-            .then_with(|| a.members[0].path.cmp(&b.members[0].path))
-    });
-
-    PipelineResult {
-        groups,
-        stats,
-        unresolved: std::mem::take(&mut unresolved),
-    }
+    stats
 }
 
 /// Puts the files together by their name and their size, and reads
@@ -631,8 +674,8 @@ fn quick_groups(
     hard_linked: &[bool],
     aliases: &HashMap<usize, Vec<usize>>,
     mut stats: PipelineStats,
-) -> PipelineResult {
-    let mut groups: Vec<DuplicateGroup> = Vec::new();
+    sink: &mut dyn FnMut(DuplicateGroup),
+) -> PipelineStats {
     let mut next_id = 1u64;
 
     // The list is sorted, so the files that go together are next to
@@ -676,24 +719,16 @@ fn quick_groups(
             ContentHash([0u8; 32]),
         );
         next_id += 1;
-        groups.push(group);
+        stats.after_partial += group.members.len() as u64;
+
+        // The group is handed over and is not kept.
+        sink(group);
     }
 
-    stats.after_partial = groups.iter().map(|g| g.members.len() as u64).sum();
     stats.after_full = stats.after_partial;
     stats.after_compare = stats.after_partial;
 
-    groups.sort_by(|a, b| {
-        b.duplicate_data()
-            .cmp(&a.duplicate_data())
-            .then_with(|| a.members[0].path.cmp(&b.members[0].path))
-    });
-
-    PipelineResult {
-        groups,
-        stats,
-        unresolved: Vec::new(),
-    }
+    stats
 }
 
 /// Puts the files together by their content, and reads only a little of
@@ -728,7 +763,8 @@ fn sampled_groups(
     limiter: &IoLimiter,
     cancel: &AtomicBool,
     mut stats: PipelineStats,
-) -> PipelineResult {
+    sink: &mut dyn FnMut(DuplicateGroup),
+) -> PipelineStats {
     let members: Vec<usize> = size_groups
         .iter()
         .filter(|group| group.len() >= 2)
@@ -794,7 +830,6 @@ fn sampled_groups(
         by_whole.entry(*hash).or_default().push(*index);
     }
 
-    let mut groups: Vec<DuplicateGroup> = Vec::new();
     let mut next_id = 1u64;
 
     for (hash, mut members) in by_whole {
@@ -830,7 +865,7 @@ fn sampled_groups(
             continue;
         }
 
-        groups.push(build_group(
+        let group = build_group(
             next_id,
             &members,
             records,
@@ -839,24 +874,17 @@ fn sampled_groups(
             &[],
             Verification::Verified,
             hash,
-        ));
+        );
         next_id += 1;
+        stats.after_full += group.members.len() as u64;
+
+        // The group is handed over and is not kept.
+        sink(group);
     }
 
-    stats.after_full = groups.iter().map(|g| g.members.len() as u64).sum();
     stats.after_compare = stats.after_full;
 
-    groups.sort_by(|a, b| {
-        b.duplicate_data()
-            .cmp(&a.duplicate_data())
-            .then_with(|| a.members[0].path.cmp(&b.members[0].path))
-    });
-
-    PipelineResult {
-        groups,
-        stats,
-        unresolved: Vec::new(),
-    }
+    stats
 }
 ///
 /// The name is hashed and the hash is the key of the map of the groups,

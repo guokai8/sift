@@ -47,7 +47,7 @@ struct OrganizeView: View {
     private var bar: some View {
         VStack(spacing: 8) {
             FilterBar(showsSeparator: false) {
-                SearchField(text: $searchText, placeholder: "Filter by name")
+                SearchField(text: $searchText, placeholder: String(localized: "Filter by name"))
                     .frame(maxWidth: 260)
                     .onSubmit { Task { await applyFilter() } }
 
@@ -167,11 +167,11 @@ struct OrganizeView: View {
                 }
             } header: {
                 HStack(spacing: 14) {
-                    StatValue(value: "\(model.bucketPage.totalBuckets)", label: "buckets")
-                    StatValue(value: "\(model.bucketPage.totalFiles)", label: "files")
+                    StatValue(value: "\(model.bucketPage.totalBuckets)", label: String(localized: "buckets"))
+                    StatValue(value: "\(model.bucketPage.totalFiles)", label: String(localized: "files"))
                     StatValue(
                         value: model.bucketPage.totalDuplicateDataText,
-                        label: "can be freed",
+                        label: String(localized: "can be freed"),
                         isHighlighted: true
                     )
                     Spacer(minLength: 0)

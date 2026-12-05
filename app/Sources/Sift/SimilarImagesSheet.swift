@@ -42,7 +42,7 @@ struct SimilarImagesSheet: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             PanelHeading(
-                title: "Pictures That Look the Same",
+                title: String(localized: "Pictures That Look the Same"),
                 subtitle: subtitle,
                 symbol: "photo.on.rectangle.angled"
             )
@@ -240,7 +240,7 @@ struct EmptyFoldersSheet: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             PanelHeading(
-                title: "Empty Folders",
+                title: String(localized: "Empty Folders"),
                 subtitle: subtitle,
                 symbol: "folder"
             )

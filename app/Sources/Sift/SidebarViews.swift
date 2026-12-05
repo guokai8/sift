@@ -35,7 +35,7 @@ struct SidebarView: View {
         Section("Locations") {
             LocationRow(
                 symbol: "square.grid.2x2",
-                title: "All Locations",
+                title: String(localized: "All Locations"),
                 subtitle: nil,
                 isCurrent: model.currentLocation == .all
             ) {

@@ -185,6 +185,12 @@ at, in the middle of the toolbar, and in the **Scan** menu of the menu
 bar. A folder that is dropped on the window is scanned on its own.
 **Scan Other Folders…** is on Command O.
 
+The app is also a **Finder service**. Right-click a folder in Finder,
+and **Scan for Duplicates in Sift** scans that folder. The item is in
+the **Services** submenu, and it is there once the app has been opened
+at least once: macOS asks the app what it can do the first time it
+starts.
+
 The **Browse Folders** panel has a **Scan** button of its own. It
 scans the folder the panel is showing, so that the disk the user is
 looking at is the disk that is scanned. The drives that were picked
@@ -214,9 +220,17 @@ under **SIZE**, and the space that can be freed is under **FREEABLE**.
 | Command Option R | Show the picked files in Finder |
 | Command Shift C | Copy the path of a picked file |
 | Command Shift H | Show or hide the history panel |
+| Command Z | Put the last move back |
+| Command Shift Z | Move the last put-back file to the Trash again |
 | Space | Open Quick Look on the picked files, or on the copies of the focused group |
 | Command Return | Open the folder of the picked file in Finder |
 | Command , | Open the settings |
+
+A file that was put back can be moved to the Trash again with Command
+Shift Z. The move is undone and redone in the order it was done, and a
+new cleanup makes the redo stack empty again: a redo of a move that
+belongs to an older cleanup would move a file that the user has since
+seen in a newer list.
 
 ### Choosing what to move
 
@@ -396,13 +410,13 @@ the **Actions** menu, or with Command Shift H.
 ## The settings
 
 The settings are the system's own window, opened with Command and the
-comma. There are three tabs.
+comma. There are five tabs.
 
 * **General** — the appearance (follows the system, or is light or
   dark), whether the inspector shows a thumbnail of every file, the
   smallest file that is reported, whether hidden files are reported, the
-  kinds of file that are scanned, the rule that chooses the copy
-  that is kept, and the tags of your own.
+  kinds of file that are scanned, the way the files are matched, the
+  rule that chooses the copy that is kept, and the tags of your own.
 * **Cleanup** — whether to ask before moving files to the Trash, and
   the drives that cleanup is allowed on. A drive that is unmounted and
   replaced does not inherit the permission, because the permission is
@@ -410,9 +424,68 @@ comma. There are three tabs.
 * **Advanced** — the folders that no scan ever enters. Nothing in them
   is read at all. The order the groups are shown in, and the smallest
   number of copies a group must have to be shown.
+* **Rules** — the rules file. See below.
+* **Schedule** — the scans on a timer. See below.
 
 The files that are too small, hidden, or of a kind that is not wanted
 are never read at all: the core leaves them out while it walks.
+
+### The way the files are matched
+
+The **Matching** setting says how much of the disk is read to decide
+that two files are the same.
+
+| Way | What it does |
+|---|---|
+| Quick | Puts the files together by their name and their size. Nothing is read. |
+| Sampled | Puts the files together by a hash of their first, middle and last 64 KiB. Reads a small part of the disk, and finds the copies that were renamed. |
+| Precise | Confirms the files byte for byte. Reads everything, and only the files that got that far. |
+
+The sampled way is the one the app starts with: it finds the copies
+that were renamed, and it reads a small part of the disk. The quick
+way is the one to use when the disk is read-only or slow, and the
+precise way is the one to use when a group has to be certain.
+
+## The rules file
+
+A cleanup that is worth doing is worth doing again. The rules file is
+where such a cleanup is written down.
+
+The file is at `~/Library/Application Support/Sift/rules.json`. It is
+JSON, so that it can be written by hand and read by anything else. The
+app does not have it: the app works the way it always did when the file
+is not there.
+
+```json
+{
+  "keeper": "newest",
+  "exclude": ["/Users/someone/Library"],
+  "cleanup": {
+    "paths": ["/Users/someone/Pictures", "/Users/someone/Downloads"],
+    "keeper": "newest",
+    "ignore": ["/Users/someone/Pictures/Originals"],
+    "movesFiles": true
+  }
+}
+```
+
+* `keeper` — the copy that is kept: `newest`, `oldest`, `shortest_path`,
+  `longest_path`, `first_volume` or `last_volume`.
+* `exclude` — the folders that no scan ever enters.
+* `cleanup.paths` — the folders the cleanup scans.
+* `cleanup.ignore` — the folders inside them that are never touched.
+* `cleanup.movesFiles` — whether the cleanup moves the files itself. It
+  is off to begin with: a cleanup that moves files on its own is a
+  cleanup that can lose files, and the user says so explicitly.
+
+The **Run the Cleanup in the Rules File** item in the **Scan** menu runs
+the cleanup again. The rule chooses the keeper, every other copy is
+picked, and the files go to the Trash. The usual question before a move
+is asked anyway.
+
+A file that cannot be read is said so in the settings, and not ignored.
+A rule whose name the app does not know does not stop the app: the app
+keeps the setting it has.
 
 ## Pictures that look the same
 
@@ -456,6 +529,25 @@ open. The results are written to
 The agent is a small plist in `~/Library/LaunchAgents`, and it is
 removed again by the same item in the settings that installed it.
 
+## The languages of the app
+
+Every string the user reads is in `app/Resources/Localizable.xcstrings`,
+the catalog of the app. The strings of the views are found by the
+compiler and are put into the catalog with:
+
+```sh
+xcrun xcstringstool sync app/Resources/Localizable.xcstrings \
+    --stringsdata path/to/Objects-normal/arm64/*.stringsdata
+```
+
+The strings that the app builds itself — the names of the settings and
+of the kinds — are looked up with `String(localized:)`, so that they are
+found in the catalog as well.
+
+The app ships in English. A translation is a `.lproj` folder in the
+bundle, and `package.sh` compiles the catalog into `en.lproj` and
+whatever else the catalog holds.
+
 ## The command-line tool
 
 The app bundle carries a command-line tool in `Contents/Helpers`, and it
@@ -495,6 +587,10 @@ helper of the same name in the same folder would be the same file.
 
 The icon of the app is drawn by `tools/make-icon.sh`, which writes the
 PNG sizes that `iconutil` needs and makes `app/Resources/AppIcon.icns`.
+The mark of the icon is two squares of the same size: the same file,
+twice over. It is drawn in solid blocks of colour and not in thin
+lines, because a line is a line of a pixel at the size of the Dock, and
+the lines of a stack of sheets turn into a dark blob there.
 The script is run by `package.sh` when the icon is not there yet, so it
 can be drawn again after a change to `tools/make-icon.swift`:
 

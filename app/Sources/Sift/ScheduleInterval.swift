@@ -12,9 +12,9 @@ enum ScheduleInterval: String, CaseIterable, Identifiable, Sendable {
     /// The name shown in the settings.
     var title: String {
         switch self {
-        case .hourly: return "Every Hour"
-        case .daily: return "Every Day"
-        case .weekly: return "Every Week"
+        case .hourly: return String(localized: "Every Hour")
+        case .daily: return String(localized: "Every Day")
+        case .weekly: return String(localized: "Every Week")
         }
     }
 

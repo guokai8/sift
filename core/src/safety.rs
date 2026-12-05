@@ -204,6 +204,10 @@ impl Refusal {
     /// The engine speaks in enum variants; the interface speaks in
     /// sentences. The translation happens here, so that every consumer
     /// of the plan says the same thing.
+    ///
+    /// A refusal that names a volume names it by its number, and not by
+    /// its name: the engine does not know the name the user gave the
+    /// disk. The name is added by the caller, which does know it.
     pub fn reason(&self) -> String {
         match self {
             Refusal::NotAuthorised(volume) => {
@@ -245,6 +249,43 @@ impl Refusal {
             Refusal::MetadataUnknown(path) => {
                 format!("{path} could not be read")
             }
+        }
+    }
+
+    /// The volume the refusal is about, when it is about a volume.
+    ///
+    /// The caller knows the name of every volume, and the refusal only
+    /// knows the number of one. The number is here so that the name can
+    /// be put in the sentence.
+    pub fn volume(&self) -> Option<u32> {
+        match self {
+            Refusal::NotAuthorised(volume)
+            | Refusal::ReadOnlyVolume(volume)
+            | Refusal::OfflineVolume(volume) => Some(*volume),
+            _ => None,
+        }
+    }
+
+    /// A short name of the reason, for the machine that reads it.
+    ///
+    /// The sentence of a refusal is for a person, and this word is for
+    /// the program: the interface groups the refusals by it, and shows
+    /// one sentence per group instead of one per file.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Refusal::NotAuthorised(_) => "not_authorised",
+            Refusal::ReadOnlyVolume(_) => "read_only",
+            Refusal::OfflineVolume(_) => "offline",
+            Refusal::ProtectedPath(_) => "protected",
+            Refusal::NoKeeper(_) => "no_keeper",
+            Refusal::KeeperOffline(_) => "keeper_offline",
+            Refusal::Changed(_) => "changed",
+            Refusal::Missing(_) => "missing",
+            Refusal::NotRegularFile(_) => "not_regular_file",
+            Refusal::HardLinkOfKeeper(_) => "hard_link",
+            Refusal::CloudPlaceholder(_) => "cloud_placeholder",
+            Refusal::ContentDiffers(_) => "content_differs",
+            Refusal::MetadataUnknown(_) => "unreadable",
         }
     }
 }

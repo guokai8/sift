@@ -113,11 +113,11 @@ enum BucketBy: String, CaseIterable, Identifiable, Sendable {
     /// The name shown for the way.
     var title: String {
         switch self {
-        case .folder: return "Folder"
-        case .name: return "Name"
-        case .kind: return "Extension"
-        case .category: return "Category"
-        case .size: return "Size"
+        case .folder: return String(localized: "Folder")
+        case .name: return String(localized: "Name")
+        case .kind: return String(localized: "Extension")
+        case .category: return String(localized: "Category")
+        case .size: return String(localized: "Size")
         }
     }
 
@@ -139,15 +139,15 @@ enum BucketBy: String, CaseIterable, Identifiable, Sendable {
     var explanation: String {
         switch self {
         case .folder:
-            return "Groups the duplicates by the folder they are in."
+            return String(localized: "Groups the duplicates by the folder they are in.")
         case .name:
-            return "Groups the duplicates by their file name."
+            return String(localized: "Groups the duplicates by their file name.")
         case .kind:
-            return "Groups the duplicates by the extension of their name."
+            return String(localized: "Groups the duplicates by the extension of their name.")
         case .category:
-            return "Groups the duplicates by the kind of file they are: images, documents, archives, and so on."
+            return String(localized: "Groups the duplicates by the kind of file they are: images, documents, archives, and so on.")
         case .size:
-            return "Groups the duplicates by how big they are."
+            return String(localized: "Groups the duplicates by how big they are.")
         }
     }
 }

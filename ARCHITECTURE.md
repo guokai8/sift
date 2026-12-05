@@ -98,6 +98,21 @@ The order is the whole point. The cheap tests come first, so the
 expensive ones run on as few files as possible. Stage 5 is the only
 one that decides anything.
 
+The stages before the last three can be left out, and the setting says
+which ones. The **quick** way stops after the identity stage and puts
+the files together by their name and their size: nothing is read at
+all. The **sampled** way stops after the sampled hash, which reads the
+head and the tail of the files that share a size and finds the copies
+that were renamed. The **precise** way runs all of them and is the only
+one that can promise that two files are the same. The sampled way is
+the one the app starts with, because it finds the renamed copies and
+it reads a small part of the disk.
+
+A group is handed to the store as soon as it is decided, and the
+pipeline never keeps it. The records of the files are dropped when the
+walk is over, so the memory of the process is the size of one file's
+metadata rather than the size of the whole disk.
+
 ### The read schedule
 
 Hashing runs in parallel, but the parallelism is bounded per volume.
@@ -123,6 +138,18 @@ The results are written in one transaction, so a crash halfway through
 leaves the previous results rather than half of the new ones. The log
 holds the *intention* to move a file before the file is moved, so a
 crash between the two leaves a trace.
+
+The store is the only copy of the results. The pipeline hands each
+group over as it is found, and a writer thread puts it in the store and
+lets it go again: a scan of a whole drive finds hundreds of thousands
+of groups, and holding all of them in the memory of the process costs
+more than the walk of the disk did.
+
+Because the store is the record of the scan, it has to hold what the
+safety rules need to know about a file. The timestamps of the file are
+written down with the nanoseconds and the status change time, so that a
+file that was replaced between the scan and the move is caught: a check
+against a half-known time is a check that cannot be trusted.
 
 ### The pages of the results
 
@@ -210,12 +237,51 @@ survive that.
 | `DuplicateGroup.swift` | The shapes the core's answers are read into. |
 | `GroupBucket.swift` | The shape a bucket is read into, and the ways of bucketing. |
 | `Volume.swift` | The shape a volume is read into. |
+| `CleanupRules.swift` | The rules file: the keeper rule, the exclusions and the recipe. |
 
 `AppModel` is `@MainActor`. The scan runs on its own thread inside the
 core, and the app watches it with a small async task that polls the
 progress every 200 ms. A timer was the obvious choice and it was wrong:
 a timer scheduled before the run loop runs never fires, and the scan is
 started from the model's own initialiser.
+
+### The strings
+
+`Localizable.xcstrings` holds every string the user reads. The strings
+of the views are found by the compiler, and the names of the settings
+are looked up with `String(localized:)`, so that the two kinds of
+string end up in the same place.
+
+The key of a string with a value in it is the printf form of the
+literal: the compiler writes `Put %@ back where it was` for
+`Put \(name) back where it was`. The text of such a key is the same
+form with the placeholders numbered, so that a translator can move them
+around.
+
+### The rules file
+
+`~/Library/Application Support/Sift/rules.json` holds what the user
+wants the app to do without asking. It has a keeper rule, a list of
+paths to exclude, a list of kinds and a minimum size, and it may have a
+recipe: a set of paths, a keeper rule, a list of paths to ignore, and
+whether the recipe moves the files or only selects them.
+
+The exclusions of the rules file are added to the exclusions of the
+preferences for the next scan only. They are not written into the
+preferences, so a scan of one folder with a rule does not change the
+app for every later scan.
+
+The recipe is a one-click cleanup: the app runs the same scan, applies
+the same keeper rule and ignores the same paths, and the result is the
+same set of groups every time.
+
+### The undo of the undo
+
+A move to the Trash is undone by putting the file back. The redo stack
+holds the operations that were undone, and `Cmd+Shift+Z` puts the files
+back into the Trash again. The stack is emptied when a new cleanup
+moves files, because the files of the old operations are no longer where
+the old operations left them.
 
 ## The window
 

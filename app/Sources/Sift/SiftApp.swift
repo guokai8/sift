@@ -85,6 +85,14 @@ struct SiftApp: App {
 
                 Divider()
 
+                Button("Run the Cleanup in the Rules File") {
+                    Task { await model.runTheRecipe() }
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!model.hasRecipe || model.isScanning)
+
+                Divider()
+
                 Button("Select All Duplicates") {
                     Task { await model.selectAll() }
                 }
@@ -140,9 +148,11 @@ struct SiftApp: App {
                 .keyboardShortcut("z", modifiers: [.command])
                 .disabled(model.lastMovedOperation == nil)
 
-                Button("Redo Move to Trash") {}
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
-                    .disabled(true)
+                Button("Redo Move to Trash") {
+                    Task { await model.redoTheLastMove() }
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(model.lastRedoneOperation == nil)
             }
 
             // The space bar opens the Quick Look panel, and closes it
@@ -265,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// a window that cannot be found cannot be measured.
     private var mainWindow: NSWindow?
 
+    /// The service the Finder offers on a folder.
+    private var servicesProvider: ServicesProvider?
+
     /// The task that writes down the size of the window.
     ///
     /// Only one is alive at a time: a resize that is still going on
@@ -310,6 +323,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         watchTheEndOfTheApp()
 
+        registerTheFinderService()
+
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(
             systemSymbolName: "doc.on.doc",
@@ -343,6 +358,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let window = NSApp.windows.first(where: { $0.isVisible }) else { return }
                 window.setFrameOrigin(NSPoint(x: x, y: y))
             }
+        }
+    }
+
+    /// Registers the service the Finder offers on a folder.
+    ///
+    /// The Finder asks the app for the service through the app kit, and
+    /// the system is told that the service is there so that the Finder
+    /// knows about it. The service is registered here and not earlier:
+    /// a request can come at once, and the app has to be ready for it.
+    private func registerTheFinderService() {
+        let provider = ServicesProvider()
+        provider.delegate = self
+        servicesProvider = provider
+
+        NSApp.servicesProvider = provider
+        NSUpdateDynamicServices()
+    }
+
+    /// Scans the folders the Finder asked about.
+    ///
+    /// The window is brought to the front as well, so that the user
+    /// sees the results of the scan that was asked for.
+    func scanFolders(_ folders: [URL]) {
+        guard let model else { return }
+
+        Task { @MainActor in
+            await model.scanFolders(folders)
         }
     }
 
@@ -635,24 +677,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func menu() -> NSMenu {
         let menu = NSMenu()
 
-        let count = NSMenuItem(title: "No duplicates loaded", action: nil, keyEquivalent: "")
+        let count = NSMenuItem(title: String(localized: "No duplicates loaded"), action: nil, keyEquivalent: "")
         count.isEnabled = false
         count.tag = 1
         menu.addItem(count)
 
         menu.addItem(.separator())
 
-        let scan = NSMenuItem(title: "Scan Now", action: #selector(scan), keyEquivalent: "")
+        let scan = NSMenuItem(title: String(localized: "Scan Now"), action: #selector(scan), keyEquivalent: "")
         scan.target = self
         menu.addItem(scan)
 
-        let reveal = NSMenuItem(title: "Show Sift", action: #selector(show), keyEquivalent: "")
+        let reveal = NSMenuItem(title: String(localized: "Show Sift"), action: #selector(show), keyEquivalent: "")
         reveal.target = self
         menu.addItem(reveal)
 
         menu.addItem(.separator())
 
-        let quit = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(title: String(localized: "Quit"), action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
 

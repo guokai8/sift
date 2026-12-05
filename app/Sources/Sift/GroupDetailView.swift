@@ -262,8 +262,8 @@ struct GroupDetailView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .disabled(model.selectedCount == 0)
-                .help("Move the picked files to the Trash")
+                .disabled(model.selectedCount == 0 || model.cleanupBlockedReason != nil)
+                .help(model.cleanupBlockedReason ?? "Move the picked files to the Trash")
             }
         }
         .padding(.horizontal, 12)

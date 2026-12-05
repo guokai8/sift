@@ -1,7 +1,182 @@
 {
-  "version": "1.0",
   "sourceLanguage": "en",
   "strings": {
+    "%@ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ free": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ free"
+          }
+        }
+      }
+    },
+    "%@ is mounted read-only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is mounted read-only."
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@. %lld groups, %@ can be freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. %2$lld groups, %3$@ can be freed"
+          }
+        }
+      }
+    },
+    "%lld copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld copies"
+          }
+        }
+      }
+    },
+    "%lld copies, %@ each, %@ can be freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld copies, %2$@ each, %3$@ can be freed"
+          }
+        }
+      }
+    },
+    "%lld groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld groups"
+          }
+        }
+      }
+    },
+    "%lld of %lld drives selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld drives selected"
+          }
+        }
+      }
+    },
+    "%lld picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld picked"
+          }
+        }
+      }
+    },
+    "%lld pictures · %u apart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld pictures · %2$u apart"
+          }
+        }
+      }
+    },
+    "%lld×": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld×"
+          }
+        }
+      }
+    },
+    "%llu files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llu files"
+          }
+        }
+      }
+    },
+    "%llu files, %llu folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$llu files, %2$llu folders"
+          }
+        }
+      }
+    },
+    "%llu groups · %llu files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$llu groups · %2$llu files"
+          }
+        }
+      }
+    },
+    "%llu groups, %llu files, %@ can be freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$llu groups, %2$llu files, %3$@ can be freed"
+          }
+        }
+      }
+    },
     "0 bits — only the same picture": {
       "extractionState": "manual",
       "localizations": {
@@ -13,6 +188,50 @@
         }
       }
     },
+    "1 KB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 KB"
+          }
+        }
+      }
+    },
+    "1 MB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 MB"
+          }
+        }
+      }
+    },
+    "10 KB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 KB"
+          }
+        }
+      }
+    },
+    "10 MB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 MB"
+          }
+        }
+      }
+    },
     "10 bits — loosely alike": {
       "extractionState": "manual",
       "localizations": {
@@ -20,6 +239,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "10 bits — loosely alike"
+          }
+        }
+      }
+    },
+    "100 KB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 KB"
+          }
+        }
+      }
+    },
+    "100 MB": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 MB"
           }
         }
       }
@@ -167,6 +408,17 @@
         }
       }
     },
+    "Add %@ to the folders that will be scanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %@ to the folders that will be scanned"
+          }
+        }
+      }
+    },
     "Add Folder…": {
       "extractionState": "manual",
       "localizations": {
@@ -222,6 +474,17 @@
         }
       }
     },
+    "Advanced Details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced Details"
+          }
+        }
+      }
+    },
     "Advanced details": {
       "extractionState": "manual",
       "localizations": {
@@ -244,6 +507,28 @@
         }
       }
     },
+    "Allow cleanup on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow cleanup on %@"
+          }
+        }
+      }
+    },
+    "Any size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any size"
+          }
+        }
+      }
+    },
     "Appearance": {
       "extractionState": "manual",
       "localizations": {
@@ -255,6 +540,28 @@
         }
       }
     },
+    "Archives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives"
+          }
+        }
+      }
+    },
+    "Ask before moving files to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask before moving files to the Trash"
+          }
+        }
+      }
+    },
     "At": {
       "extractionState": "manual",
       "localizations": {
@@ -262,6 +569,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "At"
+          }
+        }
+      }
+    },
+    "Audio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
           }
         }
       }
@@ -310,6 +628,17 @@
         }
       }
     },
+    "Category": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Category"
+          }
+        }
+      }
+    },
     "Change the order the entries are in": {
       "extractionState": "manual",
       "localizations": {
@@ -350,6 +679,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose Folders…"
+          }
+        }
+      }
+    },
+    "Choose a folder in the browser first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder in the browser first"
           }
         }
       }
@@ -409,6 +749,28 @@
         }
       }
     },
+    "Click to leave this drive out": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to leave this drive out"
+          }
+        }
+      }
+    },
+    "Click to scan this drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click to scan this drive"
+          }
+        }
+      }
+    },
     "Close": {
       "extractionState": "manual",
       "localizations": {
@@ -416,6 +778,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close"
+          }
+        }
+      }
+    },
+    "Close the Preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the Preview"
+          }
+        }
+      }
+    },
+    "Close the preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the preview"
+          }
+        }
+      }
+    },
+    "Close the preview of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the preview of %@"
+          }
+        }
+      }
+    },
+    "Code": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
           }
         }
       }
@@ -442,6 +848,28 @@
         }
       }
     },
+    "Core version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core version"
+          }
+        }
+      }
+    },
+    "Current location": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current location"
+          }
+        }
+      }
+    },
     "DUPLICATES": {
       "extractionState": "manual",
       "localizations": {
@@ -449,6 +877,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "DUPLICATES"
+          }
+        }
+      }
+    },
+    "Dark": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        }
+      }
+    },
+    "Date": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
           }
         }
       }
@@ -493,6 +943,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Do not exclude this folder"
+          }
+        }
+      }
+    },
+    "Do not move this file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not move this file"
+          }
+        }
+      }
+    },
+    "Documents": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documents"
           }
         }
       }
@@ -563,6 +1035,50 @@
         }
       }
     },
+    "Empty Folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Folders"
+          }
+        }
+      }
+    },
+    "Every Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Day"
+          }
+        }
+      }
+    },
+    "Every Hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Hour"
+          }
+        }
+      }
+    },
+    "Every Week": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Week"
+          }
+        }
+      }
+    },
     "Every file in the scanned places has its own content.": {
       "extractionState": "manual",
       "localizations": {
@@ -581,6 +1097,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Excluded folders"
+          }
+        }
+      }
+    },
+    "Extension": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension"
           }
         }
       }
@@ -629,6 +1156,28 @@
         }
       }
     },
+    "File": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File"
+          }
+        }
+      }
+    },
+    "File Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Size"
+          }
+        }
+      }
+    },
     "File kinds": {
       "extractionState": "manual",
       "localizations": {
@@ -647,6 +1196,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files are moved to the Trash only on a drive that is allowed here, and only after every file is checked again."
+          }
+        }
+      }
+    },
+    "Filter by name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by name"
           }
         }
       }
@@ -717,6 +1277,28 @@
         }
       }
     },
+    "First Drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Drive"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
     "Folders": {
       "extractionState": "manual",
       "localizations": {
@@ -724,6 +1306,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folders"
+          }
+        }
+      }
+    },
+    "Forget %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget %@"
           }
         }
       }
@@ -750,6 +1343,17 @@
         }
       }
     },
+    "Go": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go"
+          }
+        }
+      }
+    },
     "Go back": {
       "extractionState": "manual",
       "localizations": {
@@ -772,6 +1376,17 @@
         }
       }
     },
+    "Groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups"
+          }
+        }
+      }
+    },
     "Groups are shown in the order": {
       "extractionState": "manual",
       "localizations": {
@@ -779,6 +1394,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "Groups are shown in the order"
+          }
+        }
+      }
+    },
+    "Groups the duplicates by how big they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by how big they are."
+          }
+        }
+      }
+    },
+    "Groups the duplicates by the extension of their name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by the extension of their name."
+          }
+        }
+      }
+    },
+    "Groups the duplicates by the folder they are in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by the folder they are in."
+          }
+        }
+      }
+    },
+    "Groups the duplicates by the kind of file they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by the kind of file they are."
+          }
+        }
+      }
+    },
+    "Groups the duplicates by the kind of file they are: images, documents, archives, and so on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by the kind of file they are: images, documents, archives, and so on."
+          }
+        }
+      }
+    },
+    "Groups the duplicates by their file name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates by their file name."
+          }
+        }
+      }
+    },
+    "Groups the duplicates so you can pick and clear them in bulk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups the duplicates so you can pick and clear them in bulk."
+          }
+        }
+      }
+    },
+    "Hide History": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide History"
+          }
+        }
+      }
+    },
+    "History": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History"
+          }
+        }
+      }
+    },
+    "Images": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images"
+          }
+        }
+      }
+    },
+    "In %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@"
+          }
+        }
+      }
+    },
+    "Include hidden files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include hidden files"
           }
         }
       }
@@ -893,6 +1640,182 @@
         }
       }
     },
+    "Keeping %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping %@"
+          }
+        }
+      }
+    },
+    "Keeps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps"
+          }
+        }
+      }
+    },
+    "Keeps the copy on the first drive, when the copies are on several.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy on the first drive, when the copies are on several."
+          }
+        }
+      }
+    },
+    "Keeps the copy on the last drive, when the copies are on several.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy on the last drive, when the copies are on several."
+          }
+        }
+      }
+    },
+    "Keeps the copy that was changed first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy that was changed first."
+          }
+        }
+      }
+    },
+    "Keeps the copy that was changed last.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy that was changed last."
+          }
+        }
+      }
+    },
+    "Keeps the copy with the fewest folders in its path.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy with the fewest folders in its path."
+          }
+        }
+      }
+    },
+    "Keeps the copy with the most folders in its path.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps the copy with the most folders in its path."
+          }
+        }
+      }
+    },
+    "Kind": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind"
+          }
+        }
+      }
+    },
+    "Largest First": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largest First"
+          }
+        }
+      }
+    },
+    "Last Drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Drive"
+          }
+        }
+      }
+    },
+    "Least First": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Least First"
+          }
+        }
+      }
+    },
+    "Least first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Least first"
+          }
+        }
+      }
+    },
+    "Leave %@ out of the scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave %@ out of the scan"
+          }
+        }
+      }
+    },
+    "Leave this drive out of the scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave this drive out of the scan"
+          }
+        }
+      }
+    },
+    "Light": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
     "Load More": {
       "extractionState": "manual",
       "localizations": {
@@ -926,6 +1849,17 @@
         }
       }
     },
+    "Longest Path": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Longest Path"
+          }
+        }
+      }
+    },
     "Look Again": {
       "extractionState": "manual",
       "localizations": {
@@ -937,6 +1871,28 @@
         }
       }
     },
+    "Look at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look at %@"
+          }
+        }
+      }
+    },
+    "Look at This Picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look at This Picture"
+          }
+        }
+      }
+    },
     "Look at the files without leaving the app (space bar)": {
       "extractionState": "manual",
       "localizations": {
@@ -944,6 +1900,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Look at the files without leaving the app (space bar)"
+          }
+        }
+      }
+    },
+    "Look at this picture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look at this picture"
           }
         }
       }
@@ -970,6 +1937,28 @@
         }
       }
     },
+    "Looking at the folders…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking at the folders…"
+          }
+        }
+      }
+    },
+    "Looking for duplicates…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for duplicates…"
+          }
+        }
+      }
+    },
     "Matching": {
       "extractionState": "manual",
       "localizations": {
@@ -988,6 +1977,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mode"
+          }
+        }
+      }
+    },
+    "Most First": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most First"
           }
         }
       }
@@ -1014,6 +2014,17 @@
         }
       }
     },
+    "Move this file to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move this file to the Trash"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "extractionState": "manual",
       "localizations": {
@@ -1021,6 +2032,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move to Trash"
+          }
+        }
+      }
+    },
+    "Move to the Trash?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the Trash?"
+          }
+        }
+      }
+    },
+    "Moves the files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves the files"
+          }
+        }
+      }
+    },
+    "Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
           }
         }
       }
@@ -1047,6 +2091,17 @@
         }
       }
     },
+    "Newest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest"
+          }
+        }
+      }
+    },
     "No drives are mounted.": {
       "extractionState": "manual",
       "localizations": {
@@ -1065,6 +2120,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "No duplicates found"
+          }
+        }
+      }
+    },
+    "No duplicates loaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No duplicates loaded"
           }
         }
       }
@@ -1157,6 +2223,28 @@
         }
       }
     },
+    "Not picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not picked"
+          }
+        }
+      }
+    },
+    "Not scanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not scanned"
+          }
+        }
+      }
+    },
     "Nothing has been moved yet": {
       "extractionState": "manual",
       "localizations": {
@@ -1164,6 +2252,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing has been moved yet"
+          }
+        }
+      }
+    },
+    "Number of Copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of Copies"
+          }
+        }
+      }
+    },
+    "Number of Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of Files"
+          }
+        }
+      }
+    },
+    "Number of Groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number of Groups"
           }
         }
       }
@@ -1186,6 +2307,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Off: files are grouped when they have the same name and the same size, and you decide which copy to keep. Nothing is read, so the scan is fast. On: the content of every candidate is compared, which is certain but slow on a big disk."
+          }
+        }
+      }
+    },
+    "Oldest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oldest"
           }
         }
       }
@@ -1245,6 +2377,17 @@
         }
       }
     },
+    "Open the Rules File": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the Rules File"
+          }
+        }
+      }
+    },
     "Open this folder in Finder": {
       "extractionState": "manual",
       "localizations": {
@@ -1300,6 +2443,50 @@
         }
       }
     },
+    "Organize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organize"
+          }
+        }
+      }
+    },
+    "Other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
+    "Pick %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick %@"
+          }
+        }
+      }
+    },
+    "Pick All %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick All %@"
+          }
+        }
+      }
+    },
     "Pick This Group": {
       "extractionState": "manual",
       "localizations": {
@@ -1311,6 +2498,17 @@
         }
       }
     },
+    "Pick a drive or a folder to scan first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a drive or a folder to scan first"
+          }
+        }
+      }
+    },
     "Pick a folder to look at": {
       "extractionState": "manual",
       "localizations": {
@@ -1318,6 +2516,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pick a folder to look at"
+          }
+        }
+      }
+    },
+    "Pick every %@ duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick every %@ duplicate"
+          }
+        }
+      }
+    },
+    "Pick every %@ duplicate, keeping one copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick every %@ duplicate, keeping one copy"
           }
         }
       }
@@ -1355,6 +2575,39 @@
         }
       }
     },
+    "Pick this group, keeping one copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick this group, keeping one copy"
+          }
+        }
+      }
+    },
+    "Picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picked"
+          }
+        }
+      }
+    },
+    "Pictures That Look the Same": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures That Look the Same"
+          }
+        }
+      }
+    },
     "Pictures that are the same picture in another format — a JPEG of a HEIC, a scaled-down copy — are shown here.": {
       "extractionState": "manual",
       "localizations": {
@@ -1373,6 +2626,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pictures that look the same may differ by"
+          }
+        }
+      }
+    },
+    "Precise": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precise"
+          }
+        }
+      }
+    },
+    "Press to open this folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press to open this folder"
           }
         }
       }
@@ -1410,6 +2685,39 @@
         }
       }
     },
+    "Put %@ back where it was": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put %@ back where it was"
+          }
+        }
+      }
+    },
+    "Put the file back where it was": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put the file back where it was"
+          }
+        }
+      }
+    },
+    "Quick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick"
+          }
+        }
+      }
+    },
     "Quick Look": {
       "extractionState": "manual",
       "localizations": {
@@ -1417,6 +2725,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick Look"
+          }
+        }
+      }
+    },
+    "Quit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit"
+          }
+        }
+      }
+    },
+    "Read the File Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the File Again"
           }
         }
       }
@@ -1432,6 +2762,39 @@
         }
       }
     },
+    "Reading the pictures…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the pictures…"
+          }
+        }
+      }
+    },
+    "Redo Move to Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo Move to Trash"
+          }
+        }
+      }
+    },
+    "Remember the permission across launches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember the permission across launches"
+          }
+        }
+      }
+    },
     "Remembered": {
       "extractionState": "manual",
       "localizations": {
@@ -1439,6 +2802,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remembered"
+          }
+        }
+      }
+    },
+    "Remove %@ from the scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@ from the scan"
           }
         }
       }
@@ -1487,6 +2861,17 @@
         }
       }
     },
+    "Rescan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rescan"
+          }
+        }
+      }
+    },
     "Results": {
       "extractionState": "manual",
       "localizations": {
@@ -1520,6 +2905,17 @@
         }
       }
     },
+    "Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules"
+          }
+        }
+      }
+    },
     "Run": {
       "extractionState": "manual",
       "localizations": {
@@ -1527,6 +2923,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run"
+          }
+        }
+      }
+    },
+    "Run a scan on a schedule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run a scan on a schedule"
+          }
+        }
+      }
+    },
+    "Run the Cleanup in the Rules File": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run the Cleanup in the Rules File"
           }
         }
       }
@@ -1549,6 +2967,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safety"
+          }
+        }
+      }
+    },
+    "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk."
+          }
+        }
+      }
+    },
+    "Sampled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sampled"
+          }
+        }
+      }
+    },
+    "Scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan"
+          }
+        }
+      }
+    },
+    "Scan %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan %@"
+          }
+        }
+      }
+    },
+    "Scan Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Now"
+          }
+        }
+      }
+    },
+    "Scan Order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Order"
           }
         }
       }
@@ -1593,6 +3077,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scan scope"
+          }
+        }
+      }
+    },
+    "Scan the drives and folders that are picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the drives and folders that are picked"
+          }
+        }
+      }
+    },
+    "Scan the folder that is shown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the folder that is shown"
+          }
+        }
+      }
+    },
+    "Scan the places that are picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the places that are picked"
+          }
+        }
+      }
+    },
+    "Scan this drive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan this drive"
+          }
+        }
+      }
+    },
+    "Scanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned"
+          }
+        }
+      }
+    },
+    "Scanning…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning…"
           }
         }
       }
@@ -1696,6 +3246,39 @@
         }
       }
     },
+    "Shortest Path": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortest Path"
+          }
+        }
+      }
+    },
+    "Show %@ in the Finder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %@ in the Finder"
+          }
+        }
+      }
+    },
+    "Show %@ in the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %@ in the Trash"
+          }
+        }
+      }
+    },
     "Show Details": {
       "extractionState": "manual",
       "localizations": {
@@ -1714,6 +3297,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Everything"
+          }
+        }
+      }
+    },
+    "Show History": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show History"
+          }
+        }
+      }
+    },
+    "Show Sift": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Sift"
+          }
+        }
+      }
+    },
+    "Show file thumbnails in the inspector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show file thumbnails in the inspector"
           }
         }
       }
@@ -1784,6 +3400,17 @@
         }
       }
     },
+    "Show the advanced details in the inspector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the advanced details in the inspector"
+          }
+        }
+      }
+    },
     "Show the duplicates in this bucket": {
       "extractionState": "manual",
       "localizations": {
@@ -1813,6 +3440,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show the file in the Trash"
+          }
+        }
+      }
+    },
+    "Show the folder browser on launch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the folder browser on launch"
           }
         }
       }
@@ -1872,6 +3510,17 @@
         }
       }
     },
+    "Shows the duplicate groups one by one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the duplicate groups one by one."
+          }
+        }
+      }
+    },
     "Sidebar": {
       "extractionState": "manual",
       "localizations": {
@@ -1916,6 +3565,39 @@
         }
       }
     },
+    "Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        }
+      }
+    },
+    "Skip files in the cloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip files in the cloud"
+          }
+        }
+      }
+    },
+    "Smallest First": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smallest First"
+          }
+        }
+      }
+    },
     "Smallest file reported": {
       "extractionState": "manual",
       "localizations": {
@@ -1927,6 +3609,17 @@
         }
       }
     },
+    "Smallest first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smallest first"
+          }
+        }
+      }
+    },
     "Sort": {
       "extractionState": "manual",
       "localizations": {
@@ -1934,6 +3627,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort"
+          }
+        }
+      }
+    },
+    "Space That Can Be Freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space That Can Be Freed"
           }
         }
       }
@@ -1971,6 +3675,50 @@
         }
       }
     },
+    "Stop excluding %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop excluding %@"
+          }
+        }
+      }
+    },
+    "Stopping the scan…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping the scan…"
+          }
+        }
+      }
+    },
+    "Stopping…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping…"
+          }
+        }
+      }
+    },
+    "System": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
     "Tag": {
       "extractionState": "manual",
       "localizations": {
@@ -1978,6 +3726,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tag As": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag As"
           }
         }
       }
@@ -2015,6 +3774,17 @@
         }
       }
     },
+    "That file was not moved to the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That file was not moved to the Trash."
+          }
+        }
+      }
+    },
     "The biggest duplicates come first by default. The order can be turned over, and the buckets can be ordered by the space that can be freed, by the number of files or by the number of groups. The groups are ordered and counted by the core, so that the window holds one page and not the whole result set.": {
       "extractionState": "manual",
       "localizations": {
@@ -2037,6 +3807,39 @@
         }
       }
     },
+    "The file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file"
+          }
+        }
+      }
+    },
+    "The file has no cleanup in it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has no cleanup in it."
+          }
+        }
+      }
+    },
+    "The file is at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is at %@."
+          }
+        }
+      }
+    },
     "The files that are too small or hidden are never read at all: the core leaves them out while it walks.": {
       "extractionState": "manual",
       "localizations": {
@@ -2048,6 +3851,17 @@
         }
       }
     },
+    "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network."
+          }
+        }
+      }
+    },
     "The folders are not removed by the app. Open them in the Finder and move them to the Trash yourself.": {
       "extractionState": "manual",
       "localizations": {
@@ -2055,6 +3869,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folders are not removed by the app. Open them in the Finder and move them to the Trash yourself."
+          }
+        }
+      }
+    },
+    "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file."
           }
         }
       }
@@ -2114,6 +3939,50 @@
         }
       }
     },
+    "The rules are in a JSON file, so that they can be written by hand and read by anything else. A cleanup that moves the files on its own has to be asked for in the file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rules are in a JSON file, so that they can be written by hand and read by anything else. A cleanup that moves the files on its own has to be asked for in the file."
+          }
+        }
+      }
+    },
+    "The rules file": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rules file"
+          }
+        }
+      }
+    },
+    "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain."
+          }
+        }
+      }
+    },
+    "The scan is running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan is running"
+          }
+        }
+      }
+    },
     "The scan runs in the background, whether the app is open or not. It finds the duplicates and writes them down; it never moves anything to the Trash on its own.": {
       "extractionState": "manual",
       "localizations": {
@@ -2143,6 +4012,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "The thumbnails are made by Quick Look, one file at a time, only when the file is shown. Turning them off makes the inspector quicker on large groups."
+          }
+        }
+      }
+    },
+    "The whole of each file. The answer is certain, and the scan reads all the data involved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole of each file. The answer is certain, and the scan reads all the data involved."
+          }
+        }
+      }
+    },
+    "There are no rules yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no rules yet."
+          }
+        }
+      }
+    },
+    "There is nothing to undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to undo."
           }
         }
       }
@@ -2191,6 +4093,39 @@
         }
       }
     },
+    "Undo Move to Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Move to Trash"
+          }
+        }
+      }
+    },
+    "Unpick %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpick %@"
+          }
+        }
+      }
+    },
+    "Unpick All %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpick All %@"
+          }
+        }
+      }
+    },
     "Unpick This Group": {
       "extractionState": "manual",
       "localizations": {
@@ -2198,6 +4133,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unpick This Group"
+          }
+        }
+      }
+    },
+    "Unpick every %@ duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpick every %@ duplicate"
+          }
+        }
+      }
+    },
+    "Unpick this group": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpick this group"
+          }
+        }
+      }
+    },
+    "Video": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
           }
         }
       }
@@ -2224,6 +4192,28 @@
         }
       }
     },
+    "Will be kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be kept"
+          }
+        }
+      }
+    },
+    "Will be moved to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will be moved to the Trash"
+          }
+        }
+      }
+    },
     "Your files stay on your Mac. Nothing is deleted automatically.": {
       "extractionState": "manual",
       "localizations": {
@@ -2246,6 +4236,39 @@
         }
       }
     },
+    "buckets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "buckets"
+          }
+        }
+      }
+    },
+    "can be freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "can be freed"
+          }
+        }
+      }
+    },
+    "files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "files"
+          }
+        }
+      }
+    },
     "free": {
       "extractionState": "manual",
       "localizations": {
@@ -2257,167 +4280,24 @@
         }
       }
     },
-    "Quick": {
+    "groups": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quick"
+            "value": "groups"
           }
         }
       }
     },
-    "Sampled": {
+    "holds %lld empty": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sampled"
-          }
-        }
-      }
-    },
-    "Precise": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precise"
-          }
-        }
-      }
-    },
-    "Skip files in the cloud": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skip files in the cloud"
-          }
-        }
-      }
-    },
-    "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Same name and same size. Nothing is read, so the scan is as fast as the walk of the disk."
-          }
-        }
-      }
-    },
-    "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The head and the tail of each file. Finds copies that were renamed, and reads only a little of each file."
-          }
-        }
-      }
-    },
-    "The whole of each file. The answer is certain, and the scan reads all the data involved.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The whole of each file. The answer is certain, and the scan reads all the data involved."
-          }
-        }
-      }
-    },
-    "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The sampled way finds copies that were renamed after they were copied, and reads only a little of each file. The precise way reads every file whole, and its answer is certain."
-          }
-        }
-      }
-    },
-    "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The files that are too small or hidden are never read at all: the core leaves them out while it walks. A file in the cloud is a placeholder whose data is on a server, and reading it fetches it over the network."
-          }
-        }
-      }
-    },
-    "Put the file back where it was": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Put the file back where it was"
-          }
-        }
-      }
-    },
-    "Put \\(name) back where it was": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Put \\(name) back where it was"
-          }
-        }
-      }
-    },
-    "Undo Move to Trash": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Undo Move to Trash"
-          }
-        }
-      }
-    },
-    "Redo Move to Trash": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Redo Move to Trash"
-          }
-        }
-      }
-    },
-    "That file was not moved to the Trash.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "That file was not moved to the Trash."
-          }
-        }
-      }
-    },
-    "There is nothing to undo.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There is nothing to undo."
+            "value": "holds %lld empty"
           }
         }
       }
@@ -2432,6 +4312,18 @@
           }
         }
       }
+    },
+    "· %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %@"
+          }
+        }
+      }
     }
-  }
+  },
+  "version": "1.0"
 }

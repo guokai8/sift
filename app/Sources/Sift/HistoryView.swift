@@ -13,7 +13,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelHeading(
-                title: "History",
+                title: String(localized: "History"),
                 subtitle: model.history.isEmpty
                     ? "Nothing has been moved yet"
                     : "\(model.history.count) operations",

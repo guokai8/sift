@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use serde::Deserialize;
 
-use crate::duplicate::{self, DuplicateGroup, PipelineStats};
+use crate::duplicate::{self, PipelineStats};
 use crate::scanner::{ScanRoot, Scanner};
 use crate::scheduler::{DeviceKind, IoLimiter, VolumeSchedule};
 use crate::storage::{self, Store};
@@ -43,8 +43,6 @@ pub struct Engine {
     store: Arc<Mutex<Store>>,
     /// The running scan.
     scan: Arc<Mutex<Option<ScanHandle>>>,
-    /// The results of the last completed run.
-    results: Arc<RwLock<Option<Vec<DuplicateGroup>>>>,
     /// The statistics of the last completed run.
     stats: Arc<RwLock<Option<PipelineStats>>>,
     /// The volumes the app knows about, and whether cleanup is allowed on
@@ -198,7 +196,6 @@ impl Engine {
             scan: Arc::new(Mutex::new(None)),
             similar: Arc::new(Mutex::new(None)),
             empty_dirs: Arc::new(Mutex::new(None)),
-            results: Arc::new(RwLock::new(None)),
             stats: Arc::new(RwLock::new(None)),
             volumes: Arc::new(RwLock::new(Vec::new())),
         })
@@ -456,6 +453,13 @@ enum Command {
     Unfinished,
     /// Puts a file that was moved to the Trash back where it was.
     UndoCleanup {
+        /// The id of the operation.
+        id: i64,
+    },
+    /// Puts a file that was put back in the Trash again.
+    ///
+    /// This is the redo of a move that was undone.
+    RedoCleanup {
         /// The id of the operation.
         id: i64,
     },
@@ -1066,6 +1070,10 @@ fn dispatch(engine: &Engine, text: &str) -> Result<serde_json::Value, String> {
             let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
             undo_cleanup(&store, id)?
         }
+        Command::RedoCleanup { id } => {
+            let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
+            redo_cleanup(&store, id)?
+        }
         Command::SimilarImages { roots, distance } => {
             let scan_roots: Vec<ScanRoot> = roots
                 .iter()
@@ -1317,7 +1325,6 @@ fn start_scan(
     let finished = Arc::new(AtomicBool::new(false));
 
     let worker = {
-        let engine_results = Arc::clone(&engine.results);
         let engine_stats = Arc::clone(&engine.stats);
         let store = Arc::clone(&engine.store);
         let scanner = Arc::clone(&scanner);
@@ -1351,33 +1358,76 @@ fn start_scan(
                     return;
                 }
 
-                let result = duplicate::detect_with(
+                // The groups are written down as they are found. The
+                // pipeline hands each group over and does not keep it,
+                // and the writer puts it in the store and lets it go
+                // again. A scan of a whole drive finds hundreds of
+                // thousands of groups, and holding all of them in the
+                // memory of the process costs more than the walk of the
+                // disk did.
+                //
+                // The write is on a thread of its own, so that the
+                // pipeline is not held up by the writing of the disk.
+                let (sender, receiver) = std::sync::mpsc::channel::<duplicate::DuplicateGroup>();
+                let writer = std::thread::Builder::new()
+                    .name("sift-writer".into())
+                    .spawn({
+                        let store = Arc::clone(&store);
+                        move || {
+                            let store = store.lock().unwrap_or_else(|e| e.into_inner());
+                            let Ok(mut writer) = store.group_writer() else {
+                                return;
+                            };
+
+                            // Every group is written, and the write ends
+                            // when the pipeline closes the channel.
+                            for group in receiver {
+                                if writer.write(&group).is_err() {
+                                    break;
+                                }
+                            }
+
+                            let _ = writer.commit();
+                        }
+                    });
+
+                let Ok(writer) = writer else {
+                    return;
+                };
+
+                let stats = duplicate::detect_with_sink(
                     &records,
                     &limiter,
                     Arc::clone(&cancel),
                     mode,
+                    &mut |group| {
+                        // The group is handed over and is not kept.
+                        let _ = sender.send(group);
+                    },
                 );
 
-                // The results are written down. The write waits for the
-                // store, and it is not skipped when the store is busy:
-                // a skipped write is a scan that found nothing, and the
-                // window shows an empty list.
-                {
-                    let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
-                    let _ = store.clear_results();
-                    let _ = store.store_groups(&result.groups);
+                // The list of the scanned files is not needed any more.
+                // It is the biggest thing in the memory of a scan, and
+                // the results are made out of it.
+                drop(records);
 
-                    // The log is kept from growing without end, and the
-                    // space of the rows that are gone is given back.
-                    // A scan of a big disk writes a lot of rows, and the
-                    // file of the store would grow for as long as the
-                    // app is used.
+                // The writer is told that there is nothing more, and it
+                // finishes the write.
+                drop(sender);
+                let _ = writer.join();
+
+                // The log is kept from growing without end, and the
+                // space of the rows that are gone is given back.
+                // A scan of a big disk writes a lot of rows, and the
+                // file of the store would grow for as long as the
+                // app is used.
+                {
+                    let store = store.lock().unwrap_or_else(|e| e.into_inner());
                     let _ = store.trim_operations(1000);
                     let _ = store.compact();
                 }
 
-                *engine_stats.write().unwrap_or_else(|e| e.into_inner()) = Some(result.stats);
-                *engine_results.write().unwrap_or_else(|e| e.into_inner()) = Some(result.groups);
+                *engine_stats.write().unwrap_or_else(|e| e.into_inner()) = Some(stats);
             })
             .map_err(|e| e.to_string())?
     };
@@ -1521,45 +1571,20 @@ fn online_volumes(volumes: &[VolumeState]) -> std::collections::HashSet<u32> {
 
 /// The groups the plan is made against.
 ///
-/// The groups of the last scan are in memory. When the core is asked for
-/// a plan before a scan has finished, or in a process that was not the
-/// one that did the scan, the groups are read from the store instead.
-/// The store is the record of the last scan, and it is what the results
-/// list shows.
+/// The groups are read from the store. The store is the record of the
+/// last scan, and it is what the results list shows, so the plan is
+/// made against exactly the groups the user is looking at.
+///
+/// Only the groups that are needed are copied out. The results of a
+/// scan of a whole drive are hundreds of thousands of groups, and
+/// copying all of them to make a plan for a handful of picked files
+/// costs the memory of the whole result set.
 fn groups_of(engine: &Engine, only: Option<&[u64]>) -> Vec<crate::duplicate::DuplicateGroup> {
-    // Only the groups that are needed are copied out.
-    //
-    // The results of a scan of a whole drive are hundreds of thousands
-    // of groups. Copying all of them to make a plan for a handful of
-    // picked files costs the memory of the whole result set, and the
-    // plan is made every time the user presses the cleanup button.
-    let wanted: Option<std::collections::HashSet<u64>> =
-        only.map(|ids| ids.iter().copied().collect());
-
-    {
-        let results = engine.results.read().unwrap_or_else(|e| e.into_inner());
-        if let Some(groups) = results.as_ref() {
-            if !groups.is_empty() {
-                return match &wanted {
-                    Some(wanted) => groups
-                        .iter()
-                        .filter(|group| wanted.contains(&group.id))
-                        .cloned()
-                        .collect(),
-                    None => groups.clone(),
-                };
-            }
-        }
-    }
-
-    // The scan is not in this process, so the groups are read from the
-    // store. The store is the record of the last scan, and it is what
-    // the results list shows.
     let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
 
-    let stored = match &wanted {
+    let stored = match only {
         Some(ids) => {
-            let mut list: Vec<u64> = ids.iter().copied().collect();
+            let mut list: Vec<u64> = ids.to_vec();
             list.sort_unstable();
             store.groups_by_ids(&list, usize::MAX, 0).unwrap_or_default()
         }
@@ -1582,33 +1607,32 @@ fn groups_of(engine: &Engine, only: Option<&[u64]>) -> Vec<crate::duplicate::Dup
 /// Turns a group from the store into the shape the safety rules work
 /// with.
 ///
-/// The metadata that the rules check is read from the filesystem again.
-/// The store holds what the scan saw, and the rules are about the file
-/// as it is now.
+/// The metadata is the metadata of the scan, and not the metadata of
+/// the file as it is now. The rules compare a file with what the scan
+/// saw, and a file that was changed since the scan is caught by that
+/// comparison. Reading the file again here would make the comparison
+/// compare the file with itself, and the change would go unnoticed.
 fn stored_to_group(stored: crate::storage::StoredGroup) -> crate::duplicate::DuplicateGroup {
     let members = stored
         .members
         .into_iter()
         .map(|member| {
-            let meta = std::fs::metadata(&member.path)
-                .ok()
-                .map(|meta| crate::metadata::FileMeta::read(&meta))
-                .unwrap_or(crate::metadata::FileMeta {
-                    dev: member.dev,
-                    ino: member.ino,
-                    size: member.size,
-                    nlink: member.nlink,
-                    blocks: 0,
-                    mode: 0,
-                    flags: 0,
-                    uid: 0,
-                    gid: 0,
-                    mtime: member.mtime,
-                    mtime_ns: 0,
-                    ctime: 0,
-                    ctime_ns: 0,
-                    birthtime: None,
-                });
+            let meta = crate::metadata::FileMeta {
+                dev: member.dev,
+                ino: member.ino,
+                size: member.size,
+                nlink: member.nlink,
+                blocks: 0,
+                mode: 0,
+                flags: 0,
+                uid: 0,
+                gid: 0,
+                mtime: member.mtime,
+                mtime_ns: member.mtime_ns,
+                ctime: member.ctime,
+                ctime_ns: member.ctime_ns,
+                birthtime: None,
+            };
 
             let verification = match member.verification.as_str() {
                 "Verified" => crate::duplicate::Verification::Verified,
@@ -1809,6 +1833,39 @@ fn undo_cleanup(store: &crate::storage::Store, id: i64) -> Result<serde_json::Va
     }))
 }
 
+/// Puts a file that was put back in the Trash again.
+///
+/// This is the redo of a move that was undone. The record of the move
+/// holds where the file went the first time, and the file goes to the
+/// Trash of the volume it belongs to.
+fn redo_cleanup(store: &crate::storage::Store, id: i64) -> Result<serde_json::Value, String> {
+    let operation = store
+        .operation(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "the operation is not known".to_string())?;
+
+    if operation.state != crate::storage::STATE_RESTORED {
+        return Err("the move was not put back".to_string());
+    }
+
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let trash_path = crate::trash::move_back_to_trash(
+        &operation.original_path,
+        home.as_deref(),
+    )
+    .map_err(|e| e.to_string())?;
+
+    store
+        .record_redone(id, &trash_path)
+        .map_err(|e| e.to_string())?;
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "path": operation.original_path.to_string_lossy(),
+        "trash_path": trash_path.to_string_lossy(),
+    }))
+}
+
 fn plan_to_json(plan: &crate::safety::CleanupPlan) -> serde_json::Value {
     let targets: Vec<serde_json::Value> = plan
         .targets
@@ -1835,6 +1892,8 @@ fn plan_to_json(plan: &crate::safety::CleanupPlan) -> serde_json::Value {
                     "size": target.meta.size,
                 },
                 "reason": reason.reason(),
+                "code": reason.code(),
+                "volume": reason.volume(),
             })
         })
         .collect();
@@ -1999,24 +2058,12 @@ fn verify_target(engine: &Engine, path: &str, keeper: &str) -> Result<serde_json
     let target = std::path::Path::new(path);
     let keeper = std::path::Path::new(keeper);
 
-    // The metadata the scan saw is looked up in the results. A file
-    // that is not in the results is not a file the app has checked, and
-    // it is not moved.
-    //
-    // The results are searched where they are and not copied first: the
-    // results of a scan of a whole drive are hundreds of thousands of
-    // groups, and the copy of them is not made for one file.
+    // The metadata the scan saw is looked up in the store. A file that
+    // is not in the store is not a file the app has checked, and it is
+    // not moved.
     let expected = {
-        let results = engine.results.read().unwrap_or_else(|e| e.into_inner());
-        results
-            .as_ref()
-            .and_then(|groups| {
-                groups
-                    .iter()
-                    .flat_map(|group| group.members.iter())
-                    .find(|member| member.path == target)
-                    .map(|member| member.meta)
-            })
+        let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
+        store.member_meta(target)
     };
 
     let Some(expected) = expected else {

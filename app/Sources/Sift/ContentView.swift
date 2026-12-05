@@ -454,8 +454,8 @@ struct ContentView: View {
             } label: {
                 Label("Move to Trash", systemImage: "trash")
             }
-            .disabled(model.selectedCount == 0 || model.isScanning)
-            .help("Move the selected files to the Trash")
+            .disabled(model.selectedCount == 0 || model.isScanning || model.cleanupBlockedReason != nil)
+            .help(model.cleanupBlockedReason ?? "Move the selected files to the Trash")
         }
 
         // The way out of the current scan: the drives and the folders
@@ -707,13 +707,29 @@ struct ErrorSheet: View {
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
 
-            Text(message)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+            // The message can be more than one sentence: the reasons why
+            // a file was left alone are said one after another, and each
+            // of them stands on its own.
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: 380, alignment: .leading)
 
             Button("OK") { dismiss() }
                 .keyboardShortcut(.defaultAction)
         }
         .padding(28)
+    }
+
+    /// The message, one line at a time.
+    private var lines: [String] {
+        message
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 }

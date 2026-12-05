@@ -16,8 +16,8 @@ enum ResultsMode: String, CaseIterable, Identifiable, Sendable {
     /// The name shown in the picker.
     var title: String {
         switch self {
-        case .groups: return "Groups"
-        case .organize: return "Organize"
+        case .groups: return String(localized: "Groups")
+        case .organize: return String(localized: "Organize")
         }
     }
 
@@ -33,9 +33,9 @@ enum ResultsMode: String, CaseIterable, Identifiable, Sendable {
     var explanation: String {
         switch self {
         case .groups:
-            return "Shows the duplicate groups one by one."
+            return String(localized: "Shows the duplicate groups one by one.")
         case .organize:
-            return "Groups the duplicates so you can pick and clear them in bulk."
+            return String(localized: "Groups the duplicates so you can pick and clear them in bulk.")
         }
     }
 }

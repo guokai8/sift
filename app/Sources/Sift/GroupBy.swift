@@ -19,8 +19,8 @@ enum GroupBy: String, CaseIterable, Identifiable, Sendable {
     /// The name shown in the picker.
     var title: String {
         switch self {
-        case .none: return "None"
-        case .kind: return "Category"
+        case .none: return String(localized: "None")
+        case .kind: return String(localized: "Category")
         }
     }
 
@@ -36,9 +36,9 @@ enum GroupBy: String, CaseIterable, Identifiable, Sendable {
     var explanation: String {
         switch self {
         case .none:
-            return "Shows the duplicate groups one by one."
+            return String(localized: "Shows the duplicate groups one by one.")
         case .kind:
-            return "Groups the duplicates by the kind of file they are."
+            return String(localized: "Groups the duplicates by the kind of file they are.")
         }
     }
 }

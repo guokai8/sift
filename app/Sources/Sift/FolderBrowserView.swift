@@ -424,10 +424,10 @@ enum BrowserSort: String, CaseIterable {
     /// The name shown for the order.
     var title: String {
         switch self {
-        case .name: return "Name"
-        case .size: return "Size"
-        case .modified: return "Date"
-        case .kind: return "Kind"
+        case .name: return String(localized: "Name")
+        case .size: return String(localized: "Size")
+        case .modified: return String(localized: "Date")
+        case .kind: return String(localized: "Kind")
         }
     }
 }
