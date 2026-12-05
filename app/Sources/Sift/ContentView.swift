@@ -454,7 +454,13 @@ struct ContentView: View {
             } label: {
                 Label("Move to Trash", systemImage: "trash")
             }
-            .disabled(model.selectedCount == 0 || model.isScanning || model.cleanupBlockedReason != nil)
+            // The button is only greyed out when there is nothing to
+            // move. A drive that is not allowed is a reason that is
+            // said when the button is pressed, and not a button that
+            // cannot be pressed: a greyed out button does not show its
+            // own tip, and the user is left with a dead button and no
+            // word about why.
+            .disabled(model.selectedCount == 0 || model.isScanning)
             .help(model.cleanupBlockedReason ?? "Move the selected files to the Trash")
         }
 

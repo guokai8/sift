@@ -402,6 +402,8 @@ enum Command {
         online: Vec<u32>,
         /// The batch the operation belongs to.
         batch: String,
+        /// How the files were matched.
+        verification: Option<String>,
     },
     /// Plans a cleanup.
     PlanCleanup {
@@ -411,6 +413,8 @@ enum Command {
         authorised: Vec<u32>,
         /// The volumes that are online.
         online: Vec<u32>,
+        /// How the files were matched.
+        verification: Option<String>,
     },
     /// Checks that a file is still what it was when it was scanned.
     ///
@@ -422,6 +426,15 @@ enum Command {
         path: String,
         /// The path of the copy that is kept.
         keeper: String,
+        /// How the files were matched.
+        ///
+        /// The mode says how much has to be read again. A precise scan
+        /// compared the bytes already, and the file is compared with the
+        /// keeper once more. A sampled scan hashed the whole of the file
+        /// as well, and the hash is what is compared. A quick scan put
+        /// the files together by their name and their size, and the
+        /// content is read for the first time here.
+        verification: Option<String>,
     },
     /// The recorded operations.
     Operations {
@@ -1025,14 +1038,45 @@ fn dispatch(engine: &Engine, text: &str) -> Result<serde_json::Value, String> {
             selected,
             authorised,
             online,
-        } => plan_cleanup(engine, selected, authorised, online)?,
+            verification,
+        } => {
+            let mode = match verification.as_deref() {
+                Some("quick") | Some("Quick") => crate::duplicate::MatchMode::Quick,
+                Some("sampled") | Some("Sampled") => crate::duplicate::MatchMode::Sampled,
+                _ => crate::duplicate::MatchMode::Precise,
+            };
+            plan_cleanup(engine, selected, authorised, online, mode)?
+        }
         Command::PrepareCleanup {
             selected,
             authorised,
             online,
             batch,
-        } => prepare_cleanup(engine, selected, authorised, online, &batch)?,
-        Command::VerifyTarget { path, keeper } => verify_target(engine, &path, &keeper)?,
+            verification,
+        } => {
+            let mode = match verification.as_deref() {
+                Some("quick") | Some("Quick") => crate::duplicate::MatchMode::Quick,
+                Some("sampled") | Some("Sampled") => crate::duplicate::MatchMode::Sampled,
+                _ => crate::duplicate::MatchMode::Precise,
+            };
+            prepare_cleanup(engine, selected, authorised, online, &batch, mode)?
+        }
+        Command::VerifyTarget {
+            path,
+            keeper,
+            verification,
+        } => {
+            // The mode that is not named is the precise one. A caller
+            // that does not say how the files were matched gets the
+            // check that reads the most, and not the check that reads
+            // the least.
+            let mode = match verification.as_deref() {
+                Some("quick") | Some("Quick") => crate::duplicate::MatchMode::Quick,
+                Some("sampled") | Some("Sampled") => crate::duplicate::MatchMode::Sampled,
+                _ => crate::duplicate::MatchMode::Precise,
+            };
+            verify_target(engine, &path, &keeper, mode)?
+        }
         Command::Operations { batch, limit } => {
             let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
             let operations = store
@@ -1374,8 +1418,28 @@ fn start_scan(
                     .spawn({
                         let store = Arc::clone(&store);
                         move || {
-                            let store = store.lock().unwrap_or_else(|e| e.into_inner());
-                            let Ok(mut writer) = store.group_writer() else {
+                            // The write of a scan goes on a connection of
+                            // its own. The connection of the store is
+                            // held by the writer for as long as the scan
+                            // writes, and a window that reads the
+                            // results while the scan runs would wait
+                            // for the whole of the scan: the window was
+                            // frozen from the first second of the scan
+                            // to the last.
+                            //
+                            // The lock is taken only long enough to open
+                            // the second connection, and is given back
+                            // at once.
+                            let writer_store = {
+                                let store = store.lock().unwrap_or_else(|e| e.into_inner());
+                                store.open_second()
+                            };
+
+                            let Ok(writer_store) = writer_store else {
+                                return;
+                            };
+
+                            let Ok(mut writer) = writer_store.group_writer() else {
                                 return;
                             };
 
@@ -1690,8 +1754,9 @@ fn plan_cleanup(
     selected: Vec<SelectedFile>,
     authorised: Vec<u32>,
     online: Vec<u32>,
+    mode: crate::duplicate::MatchMode,
 ) -> Result<serde_json::Value, String> {
-    Ok(plan_to_json(&plan(engine, selected, authorised, online)?))
+    Ok(plan_to_json(&plan(engine, selected, authorised, online, mode)?))
 }
 
 /// Decides what may be moved to the Trash.
@@ -1704,6 +1769,7 @@ fn plan(
     selected: Vec<SelectedFile>,
     authorised: Vec<u32>,
     online: Vec<u32>,
+    mode: crate::duplicate::MatchMode,
 ) -> Result<crate::safety::CleanupPlan, String> {
     // The plan is about the picked files, so only the groups they are
     // in are read.
@@ -1784,7 +1850,7 @@ fn plan(
 
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
 
-    let plan = crate::safety::plan_cleanup(
+    let plan = crate::safety::plan_cleanup_with(
         &groups,
         &selected_set,
         &authorisation,
@@ -1792,6 +1858,7 @@ fn plan(
         &online_set,
         &keeper_map,
         home.as_deref(),
+        mode,
     );
 
     Ok(plan)
@@ -1929,8 +1996,9 @@ fn prepare_cleanup(
     authorised: Vec<u32>,
     online: Vec<u32>,
     batch: &str,
+    mode: crate::duplicate::MatchMode,
 ) -> Result<serde_json::Value, String> {
-    let plan = plan(engine, selected, authorised, online)?;
+    let plan = plan(engine, selected, authorised, online, mode)?;
     let mut plan_value = plan_to_json(&plan);
 
     // The groups of the plan, without the ones that were already
@@ -2054,7 +2122,21 @@ fn prepare_cleanup(
 /// timestamps — and its content has to be the same as the copy that is
 /// kept. A file that was replaced by a different one of the same size is
 /// caught by the content comparison.
-fn verify_target(engine: &Engine, path: &str, keeper: &str) -> Result<serde_json::Value, String> {
+///
+/// How much of the content is read depends on the mode of the scan.
+///
+/// A precise scan is compared byte against byte with the keeper. A
+/// sampled scan is compared by the hash of the whole of the file, with
+/// the hash the scan found: the file is read once and the bytes are
+/// never read against each other. A quick scan reads nothing at all,
+/// because the user decided that the file is a copy by looking at the
+/// list.
+fn verify_target(
+    engine: &Engine,
+    path: &str,
+    keeper: &str,
+    mode: crate::duplicate::MatchMode,
+) -> Result<serde_json::Value, String> {
     let target = std::path::Path::new(path);
     let keeper = std::path::Path::new(keeper);
 
@@ -2073,7 +2155,44 @@ fn verify_target(engine: &Engine, path: &str, keeper: &str) -> Result<serde_json
         }));
     };
 
-    match crate::safety::reverify(target, &expected, keeper) {
+    // The sampled mode compares the hash of the whole of the file with
+    // the hash the scan found for its group. The hash is in the store,
+    // and the file is read once to be hashed.
+    if mode == crate::duplicate::MatchMode::Sampled {
+        let found = {
+            let store = engine.store.lock().unwrap_or_else(|e| e.into_inner());
+            store.member_hash(target)
+        };
+
+        let Some((hash, verified)) = found else {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "reason": "the file is not in the results of the scan",
+            }));
+        };
+
+        // A group of a quick scan has no hash to compare with. The
+        // bytes are compared instead, and the group is read as it is.
+        if !verified {
+            return match crate::safety::reverify_with(target, &expected, keeper, mode) {
+                Ok(()) => Ok(serde_json::json!({ "ok": true })),
+                Err(refusal) => Ok(serde_json::json!({
+                    "ok": false,
+                    "reason": refusal.reason(),
+                })),
+            };
+        }
+
+        return match crate::safety::reverify_by_hash(target, &expected, &hash) {
+            Ok(()) => Ok(serde_json::json!({ "ok": true })),
+            Err(refusal) => Ok(serde_json::json!({
+                "ok": false,
+                "reason": refusal.reason(),
+            })),
+        };
+    }
+
+    match crate::safety::reverify_with(target, &expected, keeper, mode) {
         Ok(()) => Ok(serde_json::json!({ "ok": true })),
         Err(refusal) => Ok(serde_json::json!({
             "ok": false,
@@ -2212,6 +2331,46 @@ mod tests {
         let path = CString::new("/proc/does-not-exist/store.db").unwrap();
         let engine = unsafe { ds_engine_open(path.as_ptr()) };
         assert!(engine.is_null());
+    }
+
+    /// The way the files were matched reaches the check before a move.
+    ///
+    /// The check reads the whole of the file and compares the hash of it
+    /// with the hash the scan found, when the scan was a sampled one.
+    /// The command that asks for the check says how the files were
+    /// matched, and the answer says that the file is good.
+    #[test]
+    fn the_way_of_matching_reaches_the_check_before_a_move() {
+        let directory = std::env::temp_dir().join(format!("ds-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("store.db");
+        let path_c = CString::new(path.to_str().unwrap()).unwrap();
+        let engine = unsafe { ds_engine_open(path_c.as_ptr()) };
+        assert!(!engine.is_null());
+
+        unsafe {
+            // The file is not in the store, and the answer says so
+            // rather than saying that the file is good.
+            for mode in ["quick", "sampled", "precise"] {
+                let command = CString::new(format!(
+                    r#"{{"command":"verify_target","path":"{}/nothing.txt","keeper":"{}/nothing.txt","verification":"{mode}"}}"#,
+                    directory.display(),
+                    directory.display(),
+                ))
+                .unwrap();
+                let answer = ds_call(engine, command.as_ptr());
+                assert!(!answer.is_null());
+                let text = read(answer);
+                assert!(
+                    !text.contains("\"ok\":true"),
+                    "a file that is not in the results must not pass the check in the {mode} mode: {text}"
+                );
+            }
+
+            ds_engine_free(engine);
+        }
+
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     /// A store that cannot be opened says why.

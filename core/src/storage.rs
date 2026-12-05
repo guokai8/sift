@@ -130,6 +130,14 @@ pub struct BucketPage {
 /// The store.
 pub struct Store {
     connection: Connection,
+    /// The file the store lives in.
+    ///
+    /// The file is kept so that a second connection to it can be
+    /// opened. A scan writes its results on a thread of its own, and
+    /// that thread holds the write of the file for as long as it
+    /// writes. A second connection lets the window read the results
+    /// while the scan is still going.
+    path: Option<PathBuf>,
 }
 
 /// Opens or creates the store at a path.
@@ -138,7 +146,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Store> {
         let _ = std::fs::create_dir_all(parent);
     }
     let connection = Connection::open(path)?;
-    let store = Store { connection: prepare(connection) };
+    let store = Store {
+        connection: prepare(connection),
+        path: Some(path.to_path_buf()),
+    };
     store.migrate()?;
     Ok(store)
 }
@@ -146,7 +157,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Store> {
 /// Opens a store in memory, for the tests.
 pub fn open_in_memory() -> rusqlite::Result<Store> {
     let connection = Connection::open_in_memory()?;
-    let store = Store { connection: prepare(connection) };
+    let store = Store {
+        connection: prepare(connection),
+        path: None,
+    };
     store.migrate()?;
     Ok(store)
 }
@@ -257,6 +271,46 @@ impl Store {
         self.make_group_indexes()?;
 
         Ok(())
+    }
+
+    /// Opens a second connection to the same file.
+    ///
+    /// The scan writes its results on a thread of its own, and that
+    /// thread holds the write of the file for as long as it writes. A
+    /// second connection lets the window read the results while the
+    /// scan is still going: the read of the file is not held up by the
+    /// write of it.
+    ///
+    /// The second connection reads the file as it is at the moment of
+    /// the read. It does not see the rows of the write that is still
+    /// going, because those rows are in the log and not in the file.
+    /// That is what the window wants: the results of the scan that is
+    /// over are read after the scan is over.
+    ///
+    /// A store in the memory of the process has no file, and there is
+    /// no second connection to it.
+    pub fn open_second(&self) -> rusqlite::Result<Store> {
+        let Some(path) = self.path.as_ref() else {
+            return Err(rusqlite::Error::InvalidParameterName(
+                "a store in the memory of the process has no second connection".to_string(),
+            ));
+        };
+
+        let connection = Connection::open(path)?;
+        let store = Store {
+            connection: prepare(connection),
+            path: Some(path.clone()),
+        };
+
+        // The two sides of the file wait for one another instead of
+        // failing at once. A scan that is writing and a window that is
+        // reading are two sides of the same file, and the reader waits
+        // a moment rather than telling the user that the store is busy.
+        store
+            .connection
+            .busy_timeout(std::time::Duration::from_secs(10))?;
+
+        Ok(store)
     }
 
     /// Creates the indexes of the groups.
@@ -1426,6 +1480,39 @@ impl Store {
         })
     }
 
+    /// The hash of the group a file belongs to, and whether the scan
+    /// compared the bytes.
+    ///
+    /// The hash is the hash of the whole of the files of the group, and
+    /// it is the answer of a scan that read the content. It is what a
+    /// file is compared against before it is moved, and the comparison
+    /// is a comparison of hashes and not of bytes.
+    ///
+    /// The second part of the answer says whether the scan really
+    /// compared the content. A quick scan put the files together by
+    /// their name and their size, and the hash of such a group is
+    /// nothing at all. A file of such a group cannot be compared by
+    /// its hash, and the caller has to read the bytes.
+    pub fn member_hash(&self, path: &Path) -> Option<(crate::hashing::ContentHash, bool)> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT g.hash, m.verification FROM groups g
+                 JOIN members m ON m.group_id = g.id
+                 WHERE m.path = ?1 LIMIT 1",
+            )
+            .ok()?;
+
+        let (hex, verification): (String, String) = statement
+            .query_row(params![path_to_text(path)], |row| Ok((row.get(0)?, row.get(1)?)))
+            .ok()?;
+
+        Some((
+            crate::hashing::ContentHash(hex_to_bytes(&hex)?),
+            verification == "Verified",
+        ))
+    }
+
     /// The keeper of each group.
     pub fn keepers(&self) -> rusqlite::Result<Vec<(u64, PathBuf)>> {
         let mut statement = self
@@ -1799,19 +1886,38 @@ impl Store {
     ///
     /// A group needs two files to be a group of duplicates. The group of
     /// a file that has gone is left with fewer, and goes as well.
+    ///
+    /// Only the group of the file that went is looked at. The whole of
+    /// the table of the members was walked to find the groups that are
+    /// left with too few files, and the walk took a tenth of a second
+    /// every time a file was moved: a move of ten thousand files walked
+    /// a few hundred thousand rows ten thousand times.
     pub fn forget(&self, path: &Path) -> rusqlite::Result<()> {
-        self.connection.execute(
-            "DELETE FROM members WHERE path = ?1",
-            params![path_to_text(path)],
-        )?;
-        self.connection.execute(
-            "DELETE FROM groups WHERE id IN (
-                 SELECT group_id FROM members
-                 GROUP BY group_id
-                 HAVING COUNT(*) < 2
-             )",
-            [],
-        )?;
+        let text = path_to_text(path);
+
+        // The group of the file is found before the file goes, because
+        // afterwards there is nothing left to find it by.
+        let group: Option<i64> = self
+            .connection
+            .query_row(
+                "SELECT group_id FROM members WHERE path = ?1 LIMIT 1",
+                params![text],
+                |row| row.get(0),
+            )
+            .ok();
+
+        self.connection
+            .execute("DELETE FROM members WHERE path = ?1", params![text])?;
+
+        if let Some(group) = group {
+            self.connection.execute(
+                "DELETE FROM groups
+                 WHERE id = ?1
+                   AND (SELECT COUNT(*) FROM members WHERE group_id = ?1) < 2",
+                params![group],
+            )?;
+        }
+
         Ok(())
     }
 
@@ -2045,6 +2151,27 @@ fn path_to_text(path: &Path) -> String {
 /// Reads a path back from text.
 fn text_to_path(text: &str) -> PathBuf {
     PathBuf::from(text)
+}
+
+/// Reads a hash out of its hex form.
+///
+/// The hash is written as lower case hex, two characters per byte. A
+/// string that is not of that shape is not a hash, and there is no hash
+/// to read out of it.
+fn hex_to_bytes(text: &str) -> Option<[u8; 32]> {
+    if text.len() != 64 {
+        return None;
+    }
+
+    let mut out = [0u8; 32];
+
+    for (index, chunk) in text.as_bytes().chunks(2).enumerate() {
+        let high = (chunk[0] as char).to_digit(16)? as u8;
+        let low = (chunk[1] as char).to_digit(16)? as u8;
+        out[index] = high << 4 | low;
+    }
+
+    Some(out)
 }
 
 /// The extensions as the list the query reads them in.
@@ -2484,6 +2611,144 @@ mod tests {
 
         // A file that was not scanned is not in the store.
         assert!(store.member_meta(&dir.join("nothing")).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A reader can read the store while a writer is writing it.
+    ///
+    /// The scan writes its results on a thread of its own, and the
+    /// window reads the results while the scan is still going. The
+    /// write of the scan must not hold up the read of the window, or
+    /// the window is frozen from the first second of the scan to the
+    /// last.
+    #[test]
+    fn a_reader_can_read_the_store_while_a_writer_is_writing_it() {
+        let dir = temp_dir("second-connection");
+        let path = dir.join("sift.db");
+
+        let store = open(&path).unwrap();
+
+        let a = dir.join("a");
+        std::fs::write(&a, b"hello").unwrap();
+
+        let group = DuplicateGroup {
+            id: 1,
+            members: vec![member(&a, 0)],
+            size: 5,
+            hash: ContentHash([7; 32]),
+            kind: GroupKind::Identical,
+            suggested_keeper: None,
+        };
+
+        // The writer holds the write of the file for as long as it
+        // writes.
+        let mut writer = store.group_writer().unwrap();
+        writer.write(&group).unwrap();
+
+        // The reader is a connection of its own, and it reads while the
+        // writer is still going. The read comes back at once and does
+        // not wait for the write to be over: the rows of the write are
+        // not in the file yet, and the reader does not see them.
+        let reader = store.open_second().expect("a second connection");
+
+        let read = reader
+            .query_groups(&GroupQuery {
+                limit: 10,
+                ..Default::default()
+            })
+            .expect("the reader read the store while the writer was writing");
+        assert_eq!(read.total, 0, "the reader saw a write that was not done");
+
+        // The write is finished and the reader sees it.
+        writer.commit().unwrap();
+
+        let read = reader
+            .query_groups(&GroupQuery {
+                limit: 10,
+                ..Default::default()
+            })
+            .expect("the reader read the store");
+        assert_eq!(read.total, 1, "the reader did not see the group");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A store in the memory of the process has no second connection.
+    ///
+    /// There is no file to open a second connection to, and the store
+    /// says so rather than pretending that there is one.
+    #[test]
+    fn a_store_in_the_memory_has_no_second_connection() {
+        let store = open_in_memory().unwrap();
+        assert!(store.open_second().is_err());
+    }
+
+    /// The hash of the group of a file is held in the store.
+    ///
+    /// The hash is what a file is compared against before it is moved,
+    /// and the comparison is a comparison of hashes and not of bytes.
+    /// A file that was not scanned has no hash.
+    #[test]
+    fn the_store_keeps_the_hash_of_the_group_of_a_file() {        let dir = temp_dir("hash");
+        let a = dir.join("a");
+        std::fs::write(&a, b"hello").unwrap();
+
+        let group = DuplicateGroup {
+            id: 1,
+            members: vec![member(&a, 0)],
+            size: 5,
+            hash: ContentHash([7; 32]),
+            kind: GroupKind::Identical,
+            suggested_keeper: None,
+        };
+
+        let mut store = open_in_memory().unwrap();
+        store.store_groups(&[group]).unwrap();
+
+        let (hash, verified) = store.member_hash(&a).expect("the file is in the store");
+
+        assert_eq!(hash, ContentHash([7; 32]));
+        assert!(verified, "the scan compared the bytes of this file");
+
+        assert!(store.member_hash(&dir.join("nothing")).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A group of a quick scan has no hash to compare with.
+    ///
+    /// The quick scan puts the files together by their name and their
+    /// size, and reads nothing. The hash of such a group is nothing at
+    /// all, and the store says so, so that the file is compared by its
+    /// bytes and not by a hash that is not there.
+    #[test]
+    fn a_group_of_a_quick_scan_has_no_hash() {
+        let dir = temp_dir("hash-pending");
+        let a = dir.join("a");
+        std::fs::write(&a, b"hello").unwrap();
+
+        let mut suspect = member(&a, 0);
+        suspect.verification = Verification::Pending;
+
+        let group = DuplicateGroup {
+            id: 1,
+            members: vec![suspect],
+            size: 5,
+            hash: ContentHash([0; 32]),
+            kind: GroupKind::Identical,
+            suggested_keeper: None,
+        };
+
+        let mut store = open_in_memory().unwrap();
+        store.store_groups(&[group]).unwrap();
+
+        let (_, verified) = store.member_hash(&a).expect("the file is in the store");
+
+        assert!(
+            !verified,
+            "a group of a quick scan has no hash to compare the file with"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

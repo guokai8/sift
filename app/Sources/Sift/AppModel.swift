@@ -9,7 +9,15 @@ import AppKit
 @MainActor
 final class AppModel: ObservableObject {
     /// The mounted volumes.
-    @Published var volumes: [Volume] = []
+    ///
+    /// The volumes decide whether a picked file can be moved, and the
+    /// answer is held in the cache of the picking. The cache is worked
+    /// out again when the volumes change.
+    @Published var volumes: [Volume] = [] {
+        didSet {
+            recalculateSelection()
+        }
+    }
 
     /// The volumes the user has picked for scanning.
     @Published var selectedVolumeIndices: Set<UInt32> = []
@@ -22,7 +30,11 @@ final class AppModel: ObservableObject {
     /// The permission is for the session. The core holds the volume's
     /// identity with it, and a disk that is unmounted and replaced does
     /// not inherit it.
-    @Published var cleanupAllowedVolumes: Set<UInt32> = []
+    @Published var cleanupAllowedVolumes: Set<UInt32> = [] {
+        didSet {
+            recalculateSelection()
+        }
+    }
 
     /// The volumes whose permission was remembered from a previous launch.
     ///
@@ -228,7 +240,62 @@ final class AppModel: ObservableObject {
     @Published var currentLocation: ScanLocation = .all
 
     /// The files the user has picked for cleaning.
-    @Published var selectedPaths: Set<String> = []
+    ///
+    /// The set is read by the window on every change, and the window
+    /// asks how much was picked and whether the drive is allowed. The
+    /// two answers are worked out when the set changes and not when the
+    /// window is drawn, and they are held in the two values below.
+    @Published var selectedPaths: Set<String> = [] {
+        didSet {
+            recalculateSelection()
+        }
+    }
+
+    /// The logical size of the files that are picked.
+    ///
+    /// The size is worked out when the picking changes. The window
+    /// reads it on every draw, and a picking of a hundred thousand
+    /// files was walked a hundred thousand times for every draw.
+    private var cachedSelectedSize: UInt64 = 0
+
+    /// The reason the picked files cannot be moved.
+    ///
+    /// The reason is worked out when the picking changes, for the same
+    /// reason the size is.
+    private var cachedCleanupBlockedReason: String?
+
+    /// Works out what the picking adds up to.
+    ///
+    /// The two answers are the size of the picked files and the reason
+    /// that they cannot be moved. The size is the sum of the sizes of
+    /// the picked files, and the reason is the first drive among them
+    /// that is not allowed to be cleaned.
+    private func recalculateSelection() {
+        var total: UInt64 = 0
+        var blocked: String?
+
+        let byIndex = volumesByIndex
+
+        for path in selectedPaths {
+            guard let entry = memberRegistry[path] else { continue }
+
+            total += entry.member.size
+
+            if blocked != nil { continue }
+
+            guard let volume = byIndex[entry.member.volume] else {
+                blocked = "The drive of \(entry.member.name) is not available."
+                continue
+            }
+
+            if let reason = cleanupBlockedReason(volume) {
+                blocked = reason
+            }
+        }
+
+        cachedSelectedSize = total
+        cachedCleanupBlockedReason = blocked
+    }
 
     /// The group the user has focused.
     @Published var focusedGroup: UInt64?
@@ -1248,6 +1315,11 @@ final class AppModel: ObservableObject {
             }
         }
 
+        // The registry holds the size of the picked files, and the cache
+        // of the picking was worked out from the last state of the
+        // registry. The two are worked out again together.
+        recalculateSelection()
+
         // The registry is kept to its size, and the files that were read
         // longest ago are the ones that are let go of. A file that is
         // picked is kept whatever its age: the summary is made of the
@@ -1447,11 +1519,7 @@ final class AppModel: ObservableObject {
 
     /// The logical size of the files the user has picked.
     var selectedSize: UInt64 {
-        var total: UInt64 = 0
-        for path in selectedPaths {
-            total += memberRegistry[path]?.member.size ?? 0
-        }
-        return total
+        cachedSelectedSize
     }
 
     /// The selected size, as a string.
@@ -1661,6 +1729,19 @@ final class AppModel: ObservableObject {
             return
         }
 
+        // The picked files are gathered in a set and the set is put in
+        // place once.
+        //
+        // The set is published, and every change of it tells the window
+        // that something has changed. A change per file told the window
+        // once per file, and the window read the whole of the selection
+        // every time to work out how much was picked and whether the
+        // drive was allowed: picking every duplicate of a whole disk
+        // told the window a hundred thousand times, and each of the
+        // times read a hundred thousand files. The window did not
+        // answer for minutes.
+        var picked = selectedPaths
+
         for entry in entries {
             guard let path = entry["path"] as? String,
                   let group = (entry["group"] as? NSNumber)?.uint64Value,
@@ -1668,7 +1749,7 @@ final class AppModel: ObservableObject {
                 continue
             }
 
-            selectedPaths.insert(path)
+            picked.insert(path)
             memberRegistry[path] = (
                 GroupMember(
                     path: path,
@@ -1685,6 +1766,8 @@ final class AppModel: ObservableObject {
                 group
             )
         }
+
+        selectedPaths = picked
     }
     /// Picks the duplicates of one bucket, except the keepers.
     ///
@@ -1706,9 +1789,13 @@ final class AppModel: ObservableObject {
 
     /// Unpicks every duplicate of one kind of file.
     func deselectCategory(_ category: FileCategory) async {
+        var picked = selectedPaths
+
         for path in await paths(in: category) {
-            selectedPaths.remove(path)
+            picked.remove(path)
         }
+
+        selectedPaths = picked
     }
 
     /// Whether every duplicate of a kind of file is picked.
@@ -1730,9 +1817,13 @@ final class AppModel: ObservableObject {
 
     /// Unpicks the duplicates of one bucket.
     func deselectBucket(_ bucket: GroupBucket) async {
+        var picked = selectedPaths
+
         for path in await paths(in: bucket) {
-            selectedPaths.remove(path)
+            picked.remove(path)
         }
+
+        selectedPaths = picked
     }
 
     /// The files of one bucket.
@@ -1810,16 +1901,21 @@ final class AppModel: ObservableObject {
     /// Picks every file of a group except its keeper.
     func selectGroup(_ group: DuplicateGroup) {
         let keeper = keepers[group.id] ?? group.members.first?.path
+
+        var picked = selectedPaths
         for member in group.members where member.path != keeper {
-            selectedPaths.insert(member.path)
+            picked.insert(member.path)
         }
+        selectedPaths = picked
     }
 
     /// Unpicks every file of a group.
     func deselectGroup(_ group: DuplicateGroup) {
+        var picked = selectedPaths
         for member in group.members {
-            selectedPaths.remove(member.path)
+            picked.remove(member.path)
         }
+        selectedPaths = picked
     }
 
     /// Picks every file that is not a keeper.
@@ -1829,9 +1925,20 @@ final class AppModel: ObservableObject {
             return
         }
 
+        // The set is put in place once, and not once per group. A
+        // change of the set tells the window that something has
+        // changed, and the window reads the whole of the selection every
+        // time.
+        var picked = selectedPaths
+
         for group in page.groups {
-            selectGroup(group)
+            let keeper = keepers[group.id] ?? group.members.first?.path
+            for member in group.members where member.path != keeper {
+                picked.insert(member.path)
+            }
         }
+
+        selectedPaths = picked
     }
 
     /// Unpicks everything.
@@ -1869,11 +1976,15 @@ final class AppModel: ObservableObject {
             return
         }
 
+        var picked = selectedPaths
+
         for group in page.groups {
             for member in group.members {
-                selectedPaths.insert(member.path)
+                picked.insert(member.path)
             }
         }
+
+        selectedPaths = picked
     }
 
     /// Turns the picking inside a group around.
@@ -1883,15 +1994,19 @@ final class AppModel: ObservableObject {
     func invertSelection(in group: DuplicateGroup) {
         let keeper = keeper(of: group)?.path
 
+        var picked = selectedPaths
+
         for member in group.members {
             if member.path == keeper {
-                selectedPaths.remove(member.path)
-            } else if selectedPaths.contains(member.path) {
-                selectedPaths.remove(member.path)
+                picked.remove(member.path)
+            } else if picked.contains(member.path) {
+                picked.remove(member.path)
             } else {
-                selectedPaths.insert(member.path)
+                picked.insert(member.path)
             }
         }
+
+        selectedPaths = picked
     }
 
     /// Turns the picking of everything around.
@@ -2256,13 +2371,17 @@ final class AppModel: ObservableObject {
         case .organize:
             Task { await pickEveryBucket(includingKeepers: false) }
         case .groups:
+            var picked: Set<String> = []
+
             for group in page.groups {
                 guard let keeper = keeper(of: group)?.path else { continue }
 
                 for member in group.members where member.path != keeper {
-                    selectedPaths.insert(member.path)
+                    picked.insert(member.path)
                 }
             }
+
+            selectedPaths = picked
         }
     }
 
@@ -2290,25 +2409,17 @@ final class AppModel: ObservableObject {
         keepers = read
     }
 
-    /// The reason the cleanup button is disabled.
+    /// The reason the picked files cannot be moved.
     ///
     /// The reason is about the picked files: a picked file whose drive
     /// is not there, or is not allowed to be cleaned, stops the move.
+    ///
+    /// The reason is worked out when the picking changes. The window
+    /// asks for it on every draw, and it was worked out from the picked
+    /// files every time: a picking of a hundred thousand files was
+    /// walked a hundred thousand times for every draw.
     var cleanupBlockedReason: String? {
-        let byIndex = volumesByIndex
-
-        for path in selectedPaths {
-            guard let member = memberRegistry[path]?.member else { continue }
-
-            guard let volume = byIndex[member.volume] else {
-                return "The drive of \(member.name) is not available."
-            }
-            if let reason = cleanupBlockedReason(volume) {
-                return reason
-            }
-        }
-
-        return nil
+        cachedCleanupBlockedReason
     }
 
     // MARK: - Cleanup
@@ -2321,6 +2432,14 @@ final class AppModel: ObservableObject {
     /// question was asked or not.
     func requestTrashMove() {
         guard !selectedPaths.isEmpty else { return }
+
+        // A drive that is not allowed for cleaning is said here and now,
+        // and not by a button that cannot be pressed. The button stays
+        // alive, the user presses it, and the reason is shown.
+        if let blocked = cleanupBlockedReason {
+            lastError = blocked
+            return
+        }
 
         if preferences.confirmsBeforeTrash {
             isTrashConfirmationPending = true
@@ -2364,6 +2483,7 @@ final class AppModel: ObservableObject {
             "authorised": Array(cleanupAllowedVolumes).map { Int($0) },
             "online": onlineVolumeIndices(),
             "batch": batchId,
+            "verification": preferences.matchMode.coreName,
         ]) else {
             return nil
         }
@@ -2506,6 +2626,7 @@ final class AppModel: ObservableObject {
             "command": "verify_target",
             "path": path,
             "keeper": keeper,
+            "verification": preferences.matchMode.coreName,
         ]) else {
             return "the file could not be checked"
         }

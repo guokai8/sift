@@ -147,7 +147,7 @@ final class CleanupTests: XCTestCase {
         let keeper = model.keeper(of: group)?.path
         XCTAssertNotNil(keeper, "the group has no keeper")
 
-        // The copies are picked. The keeper is not among them.
+        // The keeper is not among them.
         model.selectGroup(group)
         XCTAssertEqual(model.selectedCount, 2)
 
@@ -189,6 +189,127 @@ final class CleanupTests: XCTestCase {
 
         // The log holds what was done.
         XCTAssertFalse(model.history.isEmpty, "the log holds nothing")
+    }
+
+    /// The button of the move stays alive when the drive is not allowed.
+    ///
+    /// The button used to be greyed out, and a greyed out button does
+    /// not show its own tip: the user was left with a dead button and
+    /// no word about why. The button is alive, and the reason is said
+    /// when it is pressed.
+    func testTheMoveIsAskedForAndTheReasonIsSaid() async {
+        await await scanAndWait()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        // The copies are picked, but the volume is not allowed.
+        model.selectGroup(group)
+        XCTAssertEqual(model.selectedCount, 2)
+
+        XCTAssertNotNil(
+            model.cleanupBlockedReason,
+            "the reason the move is refused is not known"
+        )
+
+        let before = (try? FileManager.default.subpathsOfDirectory(
+            atPath: workDirectory.path
+        ).count) ?? 0
+
+        // The button is pressed.
+        model.requestTrashMove()
+
+        // The user is told why, and nothing was moved.
+        let message = model.lastError ?? ""
+        XCTAssertFalse(message.isEmpty, "the user was not told anything")
+        XCTAssertTrue(
+            message.contains("not allowed"),
+            "the reason is not said: \(message)"
+        )
+
+        let after = (try? FileManager.default.subpathsOfDirectory(
+            atPath: workDirectory.path
+        ).count) ?? 0
+        XCTAssertEqual(before, after, "a file was moved without permission")
+    }
+
+    /// The size of the picked files is worked out when the picking
+    /// changes.
+    ///
+    /// The window asks for the size on every draw, and the size was
+    /// worked out from the whole of the picking every time. A picking
+    /// of a hundred thousand files was walked a hundred thousand times
+    /// for every draw.
+    func testTheSizeOfThePickedFilesIsKeptUpToDate() async {
+        await await scanAndWait()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        model.selectedPaths.removeAll()
+        XCTAssertEqual(model.selectedSize, 0)
+
+        model.selectGroup(group)
+
+        let expected = group.members
+            .filter { $0.path != (model.keeper(of: group)?.path ?? "") }
+            .reduce(0) { $0 + $1.size }
+
+        XCTAssertEqual(model.selectedSize, expected, "the size is not the size of the picked files")
+
+        model.selectedPaths.removeAll()
+        XCTAssertEqual(model.selectedSize, 0, "the size is not zero again")
+    }
+
+    /// A cleanup in the sampled mode moves the copies.
+    ///
+    /// The sampled mode is the one the user gets without asking. The
+    /// check used to read both files and compare them byte by byte,
+    /// even though the group already holds the hash that was worked
+    /// out during the scan. The check now reads the copy once and
+    /// compares it with that hash.
+    func testACleanupInTheSampledModeMovesTheCopies() async throws {
+        // The mode is set to the sampled one, which is the one the user
+        // gets without asking.
+        model.preferences.matchMode = .sampled
+        XCTAssertEqual(
+            model.preferences.matchMode,
+            .sampled,
+            "the test does not run in the sampled mode"
+        )
+
+        await await scanAndWait()
+        await await allowTheVolume()
+
+        guard let group = model.page.groups.first else {
+            XCTFail("no group was found")
+            return
+        }
+
+        let keeper = model.keeper(of: group)?.path
+        XCTAssertNotNil(keeper, "the group has no keeper")
+
+        model.selectGroup(group)
+        let copies = model.selectedPaths
+        XCTAssertEqual(copies.count, 2)
+
+        await model.moveSelectionToTrash()
+
+        // The copies are gone, the keeper is still there.
+        for path in copies {
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: path),
+                "the copy at \(path) was not moved"
+            )
+        }
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: keeper ?? ""),
+            "the keeper was moved"
+        )
     }
 
     /// A file that was moved to the Trash can be put back.

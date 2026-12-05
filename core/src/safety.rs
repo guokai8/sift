@@ -653,6 +653,56 @@ pub fn reverify_with(
     }
 }
 
+/// Re-checks a file immediately before it is moved, against a hash.
+///
+/// The file has to be the same file as when it was scanned: the same
+/// inode, the same size and the same timestamps. The whole of the file
+/// is then read once and hashed, and the hash is compared with the hash
+/// the scan found.
+///
+/// The hash is the hash of the whole of the file. The scan read the
+/// whole of the file to make it, and two files with the same hash hold
+/// the same bytes. The keeper is not read again: the scan put the two
+/// files in one group because their hashes were the same, and the hash
+/// of the file as it is now is compared with the hash of the file as it
+/// was then.
+///
+/// A file of twenty gigabytes is read once and not twice, and the
+/// reading is a hash and not a comparison of bytes.
+pub fn reverify_by_hash(
+    path: &Path,
+    expected: &FileMeta,
+    hash: &crate::hashing::ContentHash,
+) -> Result<(), Refusal> {
+    let text = path.to_string_lossy().into_owned();
+
+    let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Missing(text.clone()))?;
+
+    if !meta.is_file() {
+        return Err(Refusal::NotRegularFile(text.clone()));
+    }
+
+    let current = FileMeta::read(&meta);
+
+    if current.id() != expected.id()
+        || current.size != expected.size
+        || current.mtime != expected.mtime
+        || current.mtime_ns != expected.mtime_ns
+        || current.ctime != expected.ctime
+        || current.ctime_ns != expected.ctime_ns
+    {
+        return Err(Refusal::Changed(text.clone()));
+    }
+
+    let now = crate::hashing::full_hash(path).map_err(|_| Refusal::MetadataUnknown(text.clone()))?;
+
+    if now != *hash {
+        return Err(Refusal::ContentDiffers(text));
+    }
+
+    Ok(())
+}
+
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -896,6 +946,70 @@ mod tests {
 
         let expected = FileMeta::read(&std::fs::metadata(&b).unwrap());
         assert!(reverify(&b, &expected, &a).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file of the same hash as the group passes the hash check.
+    ///
+    /// The check by hash is what a sampled scan uses. The file is read
+    /// once and hashed, and the hash is compared with the hash the scan
+    /// found for the group.
+    #[test]
+    fn a_file_of_the_same_hash_passes_the_hash_check() {
+        let dir = temp_dir("hash-ok");
+        let a = dir.join("a");
+        let b = dir.join("b");
+        std::fs::write(&a, b"hello").unwrap();
+        std::fs::write(&b, b"hello").unwrap();
+
+        let expected = FileMeta::read(&std::fs::metadata(&b).unwrap());
+        let hash = crate::hashing::full_hash(&a).unwrap();
+
+        assert!(reverify_by_hash(&b, &expected, &hash).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file whose hash is not the hash of the group is refused.
+    ///
+    /// The bytes of the file are not the bytes of the copy that is kept,
+    /// and the file is not moved.
+    #[test]
+    fn a_file_of_another_hash_is_refused_by_the_hash_check() {
+        let dir = temp_dir("hash-bad");
+        let a = dir.join("a");
+        let b = dir.join("b");
+        std::fs::write(&a, b"hello").unwrap();
+        std::fs::write(&b, b"world").unwrap();
+
+        let expected = FileMeta::read(&std::fs::metadata(&b).unwrap());
+        let hash = crate::hashing::full_hash(&a).unwrap();
+
+        let result = reverify_by_hash(&b, &expected, &hash);
+        assert!(matches!(result, Err(Refusal::ContentDiffers(_))));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file that changed since the scan is refused by the hash check.
+    ///
+    /// The hash is not even read: the file is not the file that was
+    /// scanned, and there is nothing to compare.
+    #[test]
+    fn a_changed_file_is_refused_by_the_hash_check() {
+        let dir = temp_dir("hash-changed");
+        let a = dir.join("a");
+        let b = dir.join("b");
+        std::fs::write(&a, b"hello").unwrap();
+        std::fs::write(&b, b"hello").unwrap();
+
+        let expected = FileMeta::read(&std::fs::metadata(&b).unwrap());
+        std::fs::write(&b, b"world").unwrap();
+
+        let hash = crate::hashing::full_hash(&a).unwrap();
+        let result = reverify_by_hash(&b, &expected, &hash);
+        assert!(matches!(result, Err(Refusal::Changed(_))));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
