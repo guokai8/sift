@@ -220,13 +220,13 @@ struct SiftApp: App {
 
     /// Shows the first selected file in Finder.
     private func revealSelected() {
-        guard let path = model.selectedPaths.sorted().first else { return }
+        guard let path = model.selectedPaths.min() else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
     /// Copies the path of the first selected file.
     private func copySelectedPath() {
-        guard let path = model.selectedPaths.sorted().first else { return }
+        guard let path = model.selectedPaths.min() else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(path, forType: .string)
     }

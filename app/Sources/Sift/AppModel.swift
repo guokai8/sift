@@ -247,8 +247,54 @@ final class AppModel: ObservableObject {
     /// window is drawn, and they are held in the two values below.
     @Published var selectedPaths: Set<String> = [] {
         didSet {
-            recalculateSelection()
+            // The answers are brought up to date from what changed and
+            // not from a walk of the whole of the picking. The walk is
+            // paid on every change, and a picking of a hundred
+            // thousand files made every click take a moment.
+            //
+            // The difference of two sets is worked out here, and that
+            // is a walk of the picking as well. The functions that
+            // change the picking say what they changed and do not let
+            // the difference be worked out twice.
+            if selectionAnswersAreUpToDate {
+                selectionAnswersAreUpToDate = false
+                return
+            }
+
+            let removed = oldValue.subtracting(selectedPaths)
+            let added = selectedPaths.subtracting(oldValue)
+
+            if removed.isEmpty && added.isEmpty {
+                // Nothing changed, but the set was put in place again.
+                // The answers are the same.
+                return
+            }
+
+            updateSelectionAggregates(added: added, removed: removed)
         }
+    }
+
+    /// Whether the answers of the picking are already up to date.
+    ///
+    /// The answers are worked out before the picking is put in place,
+    /// so that the window never sees a picking and a size that do not
+    /// belong to each other. This flag says that the answers have been
+    /// worked out, and the change of the picking does not work them
+    /// out again.
+    private var selectionAnswersAreUpToDate = false
+
+    /// Changes the picking and says what changed.
+    ///
+    /// The answers of the picking are brought up to date from what
+    /// changed and not from a walk of the whole of the picking.
+    private func changeSelection(_ picked: Set<String>, added: Set<String>, removed: Set<String>) {
+        // The answers are worked out first: the window reads the size
+        // and the reason as soon as the picking changes, and the two
+        // have to belong to each other.
+        updateSelectionAggregates(added: added, removed: removed)
+
+        selectionAnswersAreUpToDate = true
+        selectedPaths = picked
     }
 
     /// The logical size of the files that are picked.
@@ -257,6 +303,22 @@ final class AppModel: ObservableObject {
     /// reads it on every draw, and a picking of a hundred thousand
     /// files was walked a hundred thousand times for every draw.
     private var cachedSelectedSize: UInt64 = 0
+
+    /// The number of picked files on each drive.
+    ///
+    /// The drives of the picked files are a handful of numbers, and the
+    /// reason that the picking cannot be moved is worked out from them.
+    /// They are kept as they change, so that a change of the picking
+    /// does not walk a hundred thousand paths to learn which drives
+    /// they are on.
+    private var cachedSelectedDrives: [UInt32: Int] = [:]
+
+    /// The name of the first picked file on each drive.
+    ///
+    /// The reason that a drive that is not there is told to the user
+    /// names the file, and the file is looked up when the reason is
+    /// worked out.
+    private var cachedFirstFileOnDrive: [UInt32: String] = [:]
 
     /// The reason the picked files cannot be moved.
     ///
@@ -270,44 +332,108 @@ final class AppModel: ObservableObject {
     /// that they cannot be moved. The size is the sum of the sizes of
     /// the picked files, and the reason is the first drive among them
     /// that is not allowed to be cleaned.
+    ///
+    /// The picking is walked from scratch here, and that walk is paid
+    /// on every change. A picking of a hundred thousand files made the
+    /// click of a single file take a moment, because the walk was
+    /// made for every click. The answers are kept up to date as the
+    /// picking changes instead, and this is the walk that brings them
+    /// back to what they are when something else changes — the drives,
+    /// or the files that were read.
     private func recalculateSelection() {
         var total: UInt64 = 0
+        var drives: [UInt32: Int] = [:]
+        var firstFile: [UInt32: String] = [:]
+
+        for path in selectedPaths {
+            guard let entry = memberRegistry[path] else { continue }
+            total += entry.member.size
+            drives[entry.member.volume, default: 0] += 1
+            if firstFile[entry.member.volume] == nil {
+                firstFile[entry.member.volume] = entry.member.name
+            }
+        }
+
+        cachedSelectedSize = total
+        cachedSelectedDrives = drives
+        cachedFirstFileOnDrive = firstFile
+
+        updateCleanupBlockedReason()
+    }
+
+    /// Brings the answers of the picking back to what they are, after
+    /// the picking has been changed.
+    ///
+    /// The size of the picking is a sum, and a sum is not walked every
+    /// time one of its terms changes: the terms that were added are
+    /// added, and the terms that were taken away are taken away.
+    ///
+    /// The reason that the picking cannot be moved is the first drive
+    /// among the picked files that is not allowed. The number of picked
+    /// files on each drive is kept as it is, and the reason is worked
+    /// out from those numbers. There are a handful of drives and there
+    /// are a hundred thousand files, and the answer is about the
+    /// drives.
+    private func updateSelectionAggregates(added: Set<String>, removed: Set<String>) {
+        for path in removed {
+            guard let entry = memberRegistry[path] else { continue }
+
+            cachedSelectedSize = cachedSelectedSize >= entry.member.size
+                ? cachedSelectedSize - entry.member.size
+                : 0
+
+            if let count = cachedSelectedDrives[entry.member.volume] {
+                if count <= 1 {
+                    cachedSelectedDrives.removeValue(forKey: entry.member.volume)
+                    cachedFirstFileOnDrive.removeValue(forKey: entry.member.volume)
+                } else {
+                    cachedSelectedDrives[entry.member.volume] = count - 1
+                }
+            }
+        }
+
+        for path in added {
+            guard let entry = memberRegistry[path] else { continue }
+
+            cachedSelectedSize += entry.member.size
+            cachedSelectedDrives[entry.member.volume, default: 0] += 1
+            if cachedFirstFileOnDrive[entry.member.volume] == nil {
+                cachedFirstFileOnDrive[entry.member.volume] = entry.member.name
+            }
+        }
+
+        updateCleanupBlockedReason()
+    }
+
+    /// Works out the reason that the picked files cannot be moved, from
+    /// the drives they are on.
+    private func updateCleanupBlockedReason() {
         var blocked: String?
         var needs: Set<UInt32> = []
 
         let byIndex = volumesByIndex
 
-        for path in selectedPaths {
-            guard let entry = memberRegistry[path] else { continue }
-
-            total += entry.member.size
-
-            if blocked != nil { continue }
-
-            guard let volume = byIndex[entry.member.volume] else {
-                blocked = "The drive of \(entry.member.name) is not available."
+        for index in cachedSelectedDrives.keys.sorted() {
+            guard let volume = byIndex[index] else {
+                if blocked == nil {
+                    let name = cachedFirstFileOnDrive[index] ?? "a file"
+                    blocked = "The drive of \(name) is not available."
+                }
                 continue
             }
 
-            if let reason = cleanupBlockedReason(volume) {
+            if blocked == nil, let reason = cleanupBlockedReason(volume) {
                 blocked = reason
             }
 
-            // A drive that is not allowed is a drive the user can say
-            // yes to. The ones that cannot be said yes to — a drive
-            // that is read-only, a drive that is not there — are not
-            // asked about.
             if !volume.isReadOnly, !cleanupAllowedVolumes.contains(volume.index) {
                 needs.insert(volume.index)
             }
         }
 
-        cachedSelectedSize = total
         cachedCleanupBlockedReason = blocked
         cachedVolumesNeedingPermission = needs
 
-        // The drives the user has to say yes to are published, so that
-        // the sheet has them the moment the picking changes.
         let asked = volumes
             .filter { needs.contains($0.index) }
             .sorted { $0.name < $1.name }
@@ -661,6 +787,8 @@ final class AppModel: ObservableObject {
         await reloadResults()
         await reloadUnfinished()
         loadRules()
+
+        readyCount += 1
     }
 
     // MARK: - The rules
@@ -799,7 +927,7 @@ final class AppModel: ObservableObject {
 
         if let member = focusedMember {
             path = member.path
-        } else if let first = selectedPaths.sorted().first {
+        } else if let first = selectedPaths.min() {
             path = first
         } else {
             path = nil
@@ -1091,7 +1219,7 @@ final class AppModel: ObservableObject {
             return
         }
 
-        selectedPaths.removeAll()
+        changeSelection([], added: [], removed: selectedPaths)
         keepers.removeAll()
         // The registry holds the files of the scan that is over. A new
         // scan makes it stale, and a stale entry would report the size
@@ -1326,10 +1454,78 @@ final class AppModel: ObservableObject {
             groupsById = Dictionary(page.groups.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             sections = page.groups.groupedByCategory()
             await register(page.groups)
+
+            // A test that put a page in place keeps it: the read of
+            // the results puts an empty page in place, and the page of
+            // the test is the one the test measures.
+            installBenchmarkGroups()
         } catch {
             lastError = error.localizedDescription
         }
     }
+
+    /// Puts a page of groups in place, for the tests.
+    ///
+    /// The tests that measure the picking need a page of groups without
+    /// a scan behind it. The app reads its results when it opens, and
+    /// that read puts an empty page in place, so the page that the
+    /// test put in place is kept and put back when the read is over.
+    func setBenchmarkGroups(_ groups: [DuplicateGroup]) async {
+        // The read that the app does when it opens is waited for, or
+        // the read puts an empty page in place after the test has put
+        // its page in place.
+        await waitUntilReady()
+
+        benchmarkGroups = groups
+        installBenchmarkGroups()
+    }
+
+    /// The page of groups that the test put in place.
+    private var benchmarkGroups: [DuplicateGroup]?
+
+    /// Puts the page of the test in place, if there is one.
+    private func installBenchmarkGroups() {
+        guard let groups = benchmarkGroups else { return }
+
+        page = GroupPage(
+            groups: groups,
+            total: UInt64(groups.count),
+            duplicateData: 0,
+            files: UInt64(groups.count * 3)
+        )
+        groupsById = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        keepers = [:]
+
+        for group in groups {
+            for member in group.members {
+                memberRegistry[member.path] = (member, group.id)
+                if registrySeen.insert(member.path).inserted {
+                    registryOrder.append(member.path)
+                }
+            }
+        }
+
+        recalculateSelection()
+    }
+
+    /// Waits until the app has read what it reads when it opens.
+    ///
+    /// The app reads its results on a task of its own, and the read
+    /// puts an empty page in place. A test that puts a page in place
+    /// has to wait for the read, or the page is taken away from it.
+    func waitUntilReady() async {
+        let deadline = Date().addingTimeInterval(30)
+        while !isReady, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// Whether the app has read what it reads when it opens.
+    private var isReady: Bool { readyCount > 0 }
+
+    /// The number of times the app has read what it reads when it
+    /// opens.
+    private var readyCount = 0
 
     /// Remembers the files of the groups that have been read.
     ///
@@ -1780,6 +1976,7 @@ final class AppModel: ObservableObject {
         // times read a hundred thousand files. The window did not
         // answer for minutes.
         var picked = selectedPaths
+        var added: Set<String> = []
 
         for entry in entries {
             guard let path = entry["path"] as? String,
@@ -1788,7 +1985,9 @@ final class AppModel: ObservableObject {
                 continue
             }
 
-            picked.insert(path)
+            if picked.insert(path).inserted {
+                added.insert(path)
+            }
             memberRegistry[path] = (
                 GroupMember(
                     path: path,
@@ -1806,7 +2005,7 @@ final class AppModel: ObservableObject {
             )
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: added, removed: [])
     }
     /// Picks the duplicates of one bucket, except the keepers.
     ///
@@ -1829,12 +2028,15 @@ final class AppModel: ObservableObject {
     /// Unpicks every duplicate of one kind of file.
     func deselectCategory(_ category: FileCategory) async {
         var picked = selectedPaths
+        var removed: Set<String> = []
 
         for path in await paths(in: category) {
-            picked.remove(path)
+            if picked.remove(path) != nil {
+                removed.insert(path)
+            }
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: [], removed: removed)
     }
 
     /// Whether every duplicate of a kind of file is picked.
@@ -1857,12 +2059,15 @@ final class AppModel: ObservableObject {
     /// Unpicks the duplicates of one bucket.
     func deselectBucket(_ bucket: GroupBucket) async {
         var picked = selectedPaths
+        var removed: Set<String> = []
 
         for path in await paths(in: bucket) {
-            picked.remove(path)
+            if picked.remove(path) != nil {
+                removed.insert(path)
+            }
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: [], removed: removed)
     }
 
     /// The files of one bucket.
@@ -1926,9 +2131,17 @@ final class AppModel: ObservableObject {
     /// Picks or unpicks a file.
     func toggleSelection(_ member: GroupMember) {
         if selectedPaths.contains(member.path) {
-            selectedPaths.remove(member.path)
+            changeSelection(
+                selectedPaths.subtracting([member.path]),
+                added: [],
+                removed: [member.path]
+            )
         } else {
-            selectedPaths.insert(member.path)
+            changeSelection(
+                selectedPaths.union([member.path]),
+                added: [member.path],
+                removed: []
+            )
         }
     }
 
@@ -1942,19 +2155,25 @@ final class AppModel: ObservableObject {
         let keeper = keepers[group.id] ?? group.members.first?.path
 
         var picked = selectedPaths
+        var added: Set<String> = []
         for member in group.members where member.path != keeper {
-            picked.insert(member.path)
+            if picked.insert(member.path).inserted {
+                added.insert(member.path)
+            }
         }
-        selectedPaths = picked
+        changeSelection(picked, added: added, removed: [])
     }
 
     /// Unpicks every file of a group.
     func deselectGroup(_ group: DuplicateGroup) {
         var picked = selectedPaths
+        var removed: Set<String> = []
         for member in group.members {
-            picked.remove(member.path)
+            if picked.remove(member.path) != nil {
+                removed.insert(member.path)
+            }
         }
-        selectedPaths = picked
+        changeSelection(picked, added: [], removed: removed)
     }
 
     /// Picks every file that is not a keeper.
@@ -1969,20 +2188,23 @@ final class AppModel: ObservableObject {
         // changed, and the window reads the whole of the selection every
         // time.
         var picked = selectedPaths
+        var added: Set<String> = []
 
         for group in page.groups {
             let keeper = keepers[group.id] ?? group.members.first?.path
             for member in group.members where member.path != keeper {
-                picked.insert(member.path)
+                if picked.insert(member.path).inserted {
+                    added.insert(member.path)
+                }
             }
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: added, removed: [])
     }
 
     /// Unpicks everything.
     func deselectAll() {
-        selectedPaths.removeAll()
+        changeSelection([], added: [], removed: selectedPaths)
     }
 
     /// Picks the files that the rule says are to be moved.
@@ -2016,14 +2238,17 @@ final class AppModel: ObservableObject {
         }
 
         var picked = selectedPaths
+        var added: Set<String> = []
 
         for group in page.groups {
             for member in group.members {
-                picked.insert(member.path)
+                if picked.insert(member.path).inserted {
+                    added.insert(member.path)
+                }
             }
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: added, removed: [])
     }
 
     /// Turns the picking inside a group around.
@@ -2034,18 +2259,26 @@ final class AppModel: ObservableObject {
         let keeper = keeper(of: group)?.path
 
         var picked = selectedPaths
+        var added: Set<String> = []
+        var removed: Set<String> = []
 
         for member in group.members {
             if member.path == keeper {
-                picked.remove(member.path)
+                if picked.remove(member.path) != nil {
+                    removed.insert(member.path)
+                }
             } else if picked.contains(member.path) {
-                picked.remove(member.path)
+                if picked.remove(member.path) != nil {
+                    removed.insert(member.path)
+                }
             } else {
-                picked.insert(member.path)
+                if picked.insert(member.path).inserted {
+                    added.insert(member.path)
+                }
             }
         }
 
-        selectedPaths = picked
+        changeSelection(picked, added: added, removed: removed)
     }
 
     /// Turns the picking of everything around.
@@ -2053,6 +2286,8 @@ final class AppModel: ObservableObject {
     /// The keepers are left alone, for the same reason.
     func invertSelection() {
         var inverted: Set<String> = []
+        var added: Set<String> = []
+        var removed: Set<String> = []
 
         for group in visibleGroups {
             let keeper = keeper(of: group)?.path
@@ -2068,7 +2303,16 @@ final class AppModel: ObservableObject {
             }
         }
 
-        selectedPaths = inverted
+        // The keepers are not picked, and everything that was picked and
+        // is not a keeper is taken away.
+        for path in selectedPaths {
+            if !inverted.contains(path) {
+                removed.insert(path)
+            }
+        }
+        added = inverted
+
+        changeSelection(inverted, added: added, removed: removed)
     }
 
     /// Adds a folder to the folders that will be scanned.
@@ -2404,23 +2648,32 @@ final class AppModel: ObservableObject {
         // keepers are read back.
         await applyKeeperRule(.newest)
 
-        selectedPaths.removeAll()
-
         switch resultsMode {
         case .organize:
+            changeSelection([], added: [], removed: selectedPaths)
             Task { await pickEveryBucket(includingKeepers: false) }
         case .groups:
             var picked: Set<String> = []
+            var added: Set<String> = []
 
             for group in page.groups {
                 guard let keeper = keeper(of: group)?.path else { continue }
 
                 for member in group.members where member.path != keeper {
-                    picked.insert(member.path)
+                    if picked.insert(member.path).inserted {
+                        added.insert(member.path)
+                    }
                 }
             }
 
-            selectedPaths = picked
+            // The picking is replaced by the one the rule says, so
+            // everything that was picked and is not in it is taken away.
+            var removed: Set<String> = []
+            for path in selectedPaths where !picked.contains(path) {
+                removed.insert(path)
+            }
+
+            changeSelection(picked, added: added, removed: removed)
         }
     }
 
@@ -2661,7 +2914,7 @@ final class AppModel: ObservableObject {
         }
 
         currentBatch = ""
-        selectedPaths.removeAll()
+        changeSelection([], added: [], removed: selectedPaths)
 
         // A new move makes the moves that were put back no longer the
         // last moves, so that the redo does not bring back a move that
